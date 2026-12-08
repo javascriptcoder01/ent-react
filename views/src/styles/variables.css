@@ -1,0 +1,19 @@
+@theme {
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: #696cff;
+  --color-primary-dark: #5f61e6;
+  --color-primary-soft: #e7e7ff;
+  --color-success: #4f9d1f;
+  --color-danger: #d93a22;
+  --color-warning: #b87b00;
+  --color-info: #0289a5;
+
+  --color-body: #f5f5f9;
+  --color-surface: #ffffff;
+  --color-heading: #384551;
+  --color-text: #646e78;
+  --color-border: #e4e6e8;
+
+  --shadow-card: 0 2px 8px rgb(34 48 62 / 0.08);
+}

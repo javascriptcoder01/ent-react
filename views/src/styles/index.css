@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@import "boxicons/css/boxicons.min.css";
+@import "./variables.css";
+
+@layer base {
+  body { @apply bg-body font-sans text-sm text-text antialiased; }
+  h1, h2, h3, h4, h5, h6 { @apply font-semibold text-heading; }
+  button:not(:disabled), select:not(:disabled), [role="button"] { cursor: pointer; }
+}
+
+@layer components {
+  .card { @apply rounded-lg bg-surface shadow-card; }
+  .card-header { @apply flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4; }
+  .card-body { @apply p-5; }
+
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2 text-sm font-medium whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-sm { @apply px-2.5 py-1 text-xs; }
+  .btn-primary { @apply bg-primary text-white enabled:hover:bg-primary-dark; }
+  .btn-success { @apply bg-success text-white enabled:hover:brightness-95; }
+  .btn-danger { @apply bg-danger text-white enabled:hover:brightness-95; }
+  .btn-label { @apply bg-primary-soft text-primary enabled:hover:brightness-95; }
+  .btn-outline { @apply border-border bg-surface text-text enabled:hover:bg-body; }
+  .btn-icon { @apply size-8 p-0 text-lg text-text enabled:hover:bg-body; }
+
+  .label { @apply mb-1 block text-xs font-medium tracking-wide text-heading uppercase; }
+  .input { @apply w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-heading outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-body read-only:bg-body; }
+  select.input { @apply read-only:bg-surface; }
+  .input-invalid { @apply border-danger; }
+
+  .table { @apply w-full border-collapse text-left; }
+  .table th { @apply border-b border-border px-4 py-3 text-xs font-semibold tracking-wide whitespace-nowrap text-heading uppercase; }
+  .table td { @apply border-b border-border px-4 py-2.5 align-middle; }
+
+  .form-grid { @apply grid grid-cols-1 gap-4 md:grid-cols-12; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+}

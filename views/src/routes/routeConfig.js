@@ -1,0 +1,107 @@
+// routeConfig.js
+export const MENU = {
+  management: {
+    name: "Management",
+    icon: "bx-briefcase",
+    items: {
+      uploadfiles: { href: "/uploadfiles", name: "Upload Files" },
+      userpermissions: { href: "/userpermissions", name: "Permissions" },
+      "event-planning": { href: "/management/event-planning", name: "Event Planning" },
+      vendors: { href: "/management/vendors", name: "Vendor Management" },
+      hotels: { href: "/management/hotels", name: "Hotel Management" },
+      permissions: { href: "/userPermissions", name: "Permissions", hidden: true },
+      "attendance-management": { href: "/management/attendance", name: "Attendance Management" },
+    },
+  },
+  hr: {
+    name: "HR",
+    icon: "bx-group",
+    items: {
+      employees: { href: "/hr/employees", name: "Employee List" },
+      teamwork: { href: "/hr/teamwork", name: "Team Work" },
+      empDetails: { href: "/hr/addEmployeeDetails", name: "Employee Details" },
+      recruitment: { href: "/hr/recruitment", name: "Recruitment" },
+      attendance: { href: "/hr/attendance", name: "Attendance" },
+    },
+  },
+  marketing: {
+    name: "Marketing",
+    icon: "bx-trending-up",
+    items: {
+      todaysfollowup: { href: "/marketing/todaysfollowup", name: "Todays Followup" },
+      team: { href: "/marketing/team", name: "Team" },
+      templates: { href: "/marketing/templates", name: "Templates" },
+      clients: { href: "/marketing/clients", name: "Clients" },
+      campaigns: { href: "/marketing/campaigns", name: "Campaigns" },
+      campaignlist: { href: "/marketing/campaignlist", name: "Campaign List" },
+      "social-media": { href: "/marketing/social-media", name: "Social Media" },
+    },
+  },
+  sales: {
+    name: "Sales",
+    icon: "bx-cart",
+    items: {
+      team: { href: "/sales/team", name: "Team" },
+      leads: { href: "/sales/leads", name: "Leads" },
+      inquiries: { href: "/sales/inquiries", name: "Inquiries" },
+      revenue: { href: "/sales/revenue", name: "Revenue" },
+    },
+  },
+  operations: {
+    name: "Operations",
+    icon: "bx-cog",
+    items: {
+      logistics: { href: "/operations/logistics", name: "Logistics" },
+      "venue-management": { href: "/operations/venue-management", name: "Venue Management" },
+      schedule: { href: "/operations/schedule", name: "Schedule" },
+    },
+  },
+  accounts: {
+    name: "Accounts",
+    icon: "bx-wallet",
+    items: {
+      invoices: { href: "/accounts/invoices", name: "Invoices" },
+      expenses: { href: "/accounts/expenses", name: "Expenses" },
+      reports: { href: "/accounts/reports", name: "Reports" },
+    },
+  },
+  rnd: {
+    name: "R&D",
+    icon: "bx-brain",
+    items: {
+      "market-analysis": { href: "/rnd/market-analysis", name: "Market Analysis" },
+      innovation: { href: "/rnd/innovation", name: "Innovation" },
+      "customer-feedback": { href: "/rnd/customer-feedback", name: "Customer Feedback" },
+    },
+  },
+  master: {
+    name: "Master",
+    icon: "bx-list-ul",
+    items: { "company-reg": { href: "/company-reg", name: "Companies" } },
+  },
+  admin: {
+    name: "Admin",
+    icon: "bxs-dashboard",
+    items: { dashboard: { href: "/admin/dashboard", name: "Dashboard" } },
+  },
+};
+
+// Only the modules / sub items the logged-in user is allowed to see, in MENU order
+export function buildMenu(permissions = {}) {
+  return Object.entries(MENU)
+    .map(([key, group]) => ({
+      ...group,
+      key,
+      items: (permissions[key] ?? []).filter((item) => group.items[item]).map((item) => ({ ...group.items[item], key: item })),
+    }))
+    .filter((group) => group.items.length);
+}
+
+// Modules offered on the permission screen
+export const PERMISSION_MODULES = Object.entries(MENU).map(([id, group]) => ({
+  id,
+  name: group.name,
+  subItems: Object.entries(group.items)
+    .filter(([, item]) => !item.hidden)
+    .map(([subId, item]) => ({ id: subId, name: item.name })),
+}));
