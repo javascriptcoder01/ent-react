@@ -8,7 +8,7 @@
     "dev": "nodemon app.js",
     "client:install": "npm --prefix views install",
     "client:dev": "npm --prefix views run dev",
-    "client:build": "npm --prefix views run build",
+    "client:build": "npm --prefix views install --include=dev && npm --prefix views run build",
     "setup": "npm install && npm run client:install && npm run client:build"
   },
   "dependencies": {
