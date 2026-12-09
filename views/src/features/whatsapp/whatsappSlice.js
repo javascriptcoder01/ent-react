@@ -19,6 +19,7 @@ const initialState = {
     recipients: [],
     recipientsFor: null,
     recipientsLoading: false,
+    error: { campaigns: null, recipients: null },
 };
 
 const whatsappSlice = createSlice({
@@ -67,23 +68,32 @@ const whatsappSlice = createSlice({
         campaignsLoaded: (s, { payload }) => {
             s.campaignsLoading = false;
             s.campaigns = payload ?? [];
+            s.error.campaigns = null;
         },
-        campaignsFailed: (s) => { s.campaignsLoading = false; },
+        campaignsFailed: (s, { payload }) => {
+            s.campaignsLoading = false;
+            s.error.campaigns = payload ?? "Could not load campaigns";
+        },
 
         fetchRecipientsRequest: (s, { payload }) => {
             if (s.recipientsFor !== payload) s.recipients = [];
             s.recipientsFor = payload;
             s.recipientsLoading = true;
+            s.error.recipients = null;
         },
         fetchRecipientsSuccess: (s, { payload }) => {
             s.recipients = payload ?? [];
             s.recipientsLoading = false;
         },
-        fetchRecipientsFailure: (s) => { s.recipientsLoading = false; },
+        fetchRecipientsFailure: (s, { payload }) => {
+            s.recipientsLoading = false;
+            s.error.recipients = payload ?? "Could not load messages";
+        },
         clearRecipients: (s) => {
             s.recipients = [];
             s.recipientsFor = null;
             s.recipientsLoading = false;
+            s.error.recipients = null;
         },
     },
 });

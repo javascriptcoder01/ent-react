@@ -3,7 +3,7 @@ import path from "path";
 import { sequelize } from "../db.js";
 import * as XLSX from "xlsx";
 import moment from "moment";
-import { SalesTeam, Lead, LeadFollowUp, LeadInteraction, LeadTeamAssignment, LeadQuotation } from "../models/SalesSchema.js";
+import { SalesTeam, Lead, LeadAddress, LeadFollowUp, LeadInteraction, LeadTeamAssignment, LeadQuotation } from "../models/SalesSchema.js";
 import { Client } from "../models/MarketingSchema.js";
 
 export const assignSalesTeamMember = async (req, res) => {
@@ -1159,109 +1159,161 @@ export const getTodayFollowupLeads = async (req, res) => {
   }
 };
 
-export const saveClientAndLead = async (req, res) => {
-  const t = await sequelize.transaction();
-  try {
-    const appId = req.user?.app_id;
-    const username = req.user?.username;
-    const empName = req.user?.name;
+// ---------- Lead Entry (client + address + lead + team, ek hi transaction) ----------
+// validate* functions: sab theek to "", warna pehla message
+const CLIENT_ENUMS = {
+  clientType: ["individual", "corporate", "key-account"],
+  clientCategory: ["event", "tour", "both"],
+  clientSource: ["website", "referral", "social-media", "walk-in", "exhibition", "existing-client", "other"],
+  clientStatus: ["prospect", "active", "inactive", "blacklisted"],
+  priority: ["vip", "high", "medium", "low"],
+};
+const LEAD_PRIORITY_VALUES = ["high", "medium", "low", "urgent"];
+const ADDRESS_LIMITS = { venue: 255, address: 500, state: 5, city: 255, postalCode: 10, country: 60 };
 
-    if (!appId) {
-      await t.rollback();
-      return res.status(401).json({ success: false, message: "Unauthorized: Please log in" });
+const text = (value) => (value === undefined || value === null ? "" : String(value).trim());
+
+const isDateOnly = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+};
+
+const tooLong = (fields, limits, label) => {
+  const field = Object.keys(limits).find((key) => text(fields[key]).length > limits[key]);
+  return field ? `${label}${field} can be at most ${limits[field]} characters` : "";
+};
+
+function validateLead(b) {
+  const required = ["location", "event_type", "event_date", "next_followup", "lead_status", "leadpriority"];
+  const missing = required.find((key) => !text(b[key]));
+  if (missing) return `${missing} is required`;
+  if (!isDateOnly(text(b.event_date))) return "event_date is not a valid date";
+  if (Number.isNaN(Date.parse(b.next_followup))) return "next_followup is not a valid date and time";
+  if (!Object.hasOwn(LEAD_STATUS_LABELS, b.lead_status)) return "lead_status is not valid";
+  if (!LEAD_PRIORITY_VALUES.includes(b.leadpriority)) return "leadpriority is not valid";
+  const people = text(b.people_count);
+  if (people && (!/^\d+$/.test(people) || Number(people) > 2147483647)) return "people_count must be a whole number, 0 or more";
+  if (text(b.remarks).length > 10000) return "remarks can be at most 10000 characters";
+  const length = tooLong(b, { location: 255, locationState: 5, event_type: 255 }, "");
+  if (length) return length;
+  if (b.address !== undefined && b.address !== null) {
+    if (typeof b.address !== "object" || Array.isArray(b.address)) return "address is not valid";
+    return tooLong(b.address, ADDRESS_LIMITS, "address.");
+  }
+  return "";
+}
+
+function validateNewClient(b) {
+  const missing = ["clientType", "clientName", "phoneNumber"].find((key) => !text(b[key]));
+  if (missing) return `${missing} is required`;
+  if (!/^[6-9]\d{9}$/.test(text(b.phoneNumber))) return "phoneNumber must be a 10 digit mobile number starting with 6-9";
+  if (text(b.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(b.email))) return "email is not valid";
+  const bad = Object.keys(CLIENT_ENUMS).find((key) => text(b[key]) && !CLIENT_ENUMS[key].includes(b[key]));
+  if (bad) return `${bad} is not valid`;
+  if (text(b.registrationDate) && !isDateOnly(text(b.registrationDate))) return "registrationDate is not a valid date";
+  if (b.pocDetails && !Array.isArray(b.pocDetails)) return "pocDetails must be a list";
+  return tooLong(b, { clientName: 255, email: 255 }, "");
+}
+
+// khali values hata do taaki model ke defaults lagein
+const compact = (values) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== null && value !== ""));
+
+export const saveClientAndLead = async (req, res) => {
+  const appId = req.user?.app_id;
+  const username = req.user?.username;
+  if (!appId) {
+    return res.status(401).json({ success: false, message: "Unauthorized: Please log in" });
+  }
+
+  const body = req.body ?? {};
+  const fail = (status, message) => res.status(status).json({ success: false, message });
+  let t;
+  try {
+    // ---- likhne se pehle saari jaanch ----
+    const invalid = validateLead(body);
+    if (invalid) return fail(400, invalid);
+
+    let clientId = null;
+    if (body.id) {
+      if (!/^\d+$/.test(String(body.id))) return fail(400, "id is not valid");
+      const client = await Client.findOne({ where: { id: Number(body.id), app_id: appId }, attributes: ["id"] });
+      if (!client) return fail(404, "Client not found");
+      clientId = client.id;
+    } else {
+      const problem = validateNewClient(body);
+      if (problem) return fail(400, problem);
+      const same = await Client.findOne({
+        where: { app_id: appId, clientName: text(body.clientName), phoneNumber: text(body.phoneNumber) },
+        attributes: ["id"],
+      });
+      if (same) return fail(400, `A client with this name and phone already exists (#${same.id}). Search for it and add the lead to it.`);
     }
 
-    const {
-      id,
-      clientType,
-      registrationDate,
-      clientName,
-      phoneNumber,
-      email,
-      address1,
-      state,
-      city,
-      postalCode,
-      country,
-      clientCategory,
-      clientSource,
-      clientStatus,
-      priority,
-      pocDetails,
-      event_type,
-      leadstate,
-      leadcity,
-      venue,
-      event_date,
-      requirement,
-      people_count,
-      lead_source,
-      lead_status,
-      leadpriority,
-      next_followup,
-      additional_details
-    } = req.body;
+    const location = text(body.location);
+    const locationState = text(body.locationState);
+    const remarks = text(body.remarks);
+    const address = Object.fromEntries(Object.keys(ADDRESS_LIMITS).map((key) => [key, text(body.address?.[key])]));
+    const hasAddress = ["venue", "address", "state", "city", "postalCode"].some((key) => address[key]);
 
-    let clientId = id;
+    t = await sequelize.transaction();
 
-    // If no existing client ID, create client
-    if (!id) {
-      const clientPayload = {
-        app_id: appId,
-        clientType,
-        registrationDate,
-        clientName,
-        phoneNumber,
-        email,
-        address1,
-        state,
-        city,
-        postalCode,
-        country,
-        clientCategory,
-        clientSource,
-        clientStatus,
-        priority,
-        pocDetails,
-        createdBy: username,
-      };
-      // strip undefined/empty
-      Object.keys(clientPayload).forEach(key => {
-        if (clientPayload[key] === undefined || clientPayload[key] === "") {
-          delete clientPayload[key];
-        }
-      });
-      const newClient = await Client.create(clientPayload, { transaction: t });
+    if (!clientId) {
+      const newClient = await Client.create(
+        compact({
+          app_id: appId,
+          clientType: body.clientType,
+          registrationDate: text(body.registrationDate),
+          clientName: text(body.clientName),
+          phoneNumber: text(body.phoneNumber),
+          email: text(body.email),
+          city: location,
+          state: locationState,
+          clientCategory: body.clientCategory,
+          clientSource: body.clientSource,
+          clientStatus: body.clientStatus,
+          priority: body.priority,
+          pocDetails: body.pocDetails?.length ? body.pocDetails : null,
+          internalNotes: remarks,
+          createdBy: username,
+        }),
+        { transaction: t }
+      );
       clientId = newClient.id;
     }
 
-    // Create Lead
-    const leadPayload = {
-      app_id: appId,
-      client_id: clientId,
-      event_type,
-      state: leadstate,
-      city: leadcity,
-      venue,
-      event_date,
-      requirement,
-      people_count: people_count ? parseInt(people_count) : null,
-      lead_source,
-      lead_status,
-      priority: leadpriority,
-      next_followup,
-      additional_details,
-      createdBy: username,
-    };
-    const newLead = await Lead.create(leadPayload, { transaction: t });
+    let addressId = null;
+    if (hasAddress) {
+      const row = await LeadAddress.create(compact({ app_id: appId, ...address, createdBy: username }), { transaction: t });
+      addressId = row.id;
+    }
 
-    // Assign team entry
+    const newLead = await Lead.create(
+      {
+        app_id: appId,
+        client_id: clientId,
+        address_id: addressId,
+        event_type: text(body.event_type),
+        venue: address.venue || location,
+        event_date: text(body.event_date),
+        people_count: text(body.people_count) ? Number(body.people_count) : null,
+        lead_status: body.lead_status,
+        state: address.state || locationState || null,
+        city: address.city || location,
+        priority: body.leadpriority,
+        next_followup: body.next_followup,
+        additional_details: remarks || null,
+        createdBy: username,
+      },
+      { transaction: t }
+    );
+
     await LeadTeamAssignment.create(
       {
         app_id: appId,
         lead_id: newLead.id,
         team_member_username: username,
-        team_member_name: empName,
+        team_member_name: req.user?.name || username,
         role: "Lead Created",
       },
       { transaction: t }
@@ -1273,13 +1325,12 @@ export const saveClientAndLead = async (req, res) => {
       message: "Client and Lead saved successfully",
       data: { client_id: clientId, lead_id: newLead.id },
     });
-
   } catch (error) {
-    await t.rollback();
+    if (t && !t.finished) await t.rollback();
     console.error("Error saving client/lead:", error);
     return res.status(500).json({
       success: false,
-      message: "Internal Server Error",
+      message: "Could not save the lead. Nothing was saved.",
       error: error.message,
     });
   }

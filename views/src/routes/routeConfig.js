@@ -1,5 +1,11 @@
 // routeConfig.js
 export const MENU = {
+  // always: true = every logged-in user sees it; it needs no permission and is not on the permission screen
+  home: {
+    name: "Home",
+    icon: "bx-home-smile",
+    items: { dashboard: { href: "/dashboard", name: "My Dashboard", always: true } },
+  },
   management: {
     name: "Management",
     icon: "bx-briefcase",
@@ -92,16 +98,21 @@ export function buildMenu(permissions = {}) {
     .map(([key, group]) => ({
       ...group,
       key,
-      items: (permissions[key] ?? []).filter((item) => group.items[item]).map((item) => ({ ...group.items[item], key: item })),
+      items: [
+        ...Object.keys(group.items).filter((item) => group.items[item].always && !(permissions[key] ?? []).includes(item)),
+        ...(permissions[key] ?? []).filter((item) => group.items[item]),
+      ].map((item) => ({ ...group.items[item], key: item })),
     }))
     .filter((group) => group.items.length);
 }
 
 // Modules offered on the permission screen
-export const PERMISSION_MODULES = Object.entries(MENU).map(([id, group]) => ({
-  id,
-  name: group.name,
-  subItems: Object.entries(group.items)
-    .filter(([, item]) => !item.hidden)
-    .map(([subId, item]) => ({ id: subId, name: item.name })),
-}));
+export const PERMISSION_MODULES = Object.entries(MENU)
+  .map(([id, group]) => ({
+    id,
+    name: group.name,
+    subItems: Object.entries(group.items)
+      .filter(([, item]) => !item.hidden && !item.always)
+      .map(([subId, item]) => ({ id: subId, name: item.name })),
+  }))
+  .filter((module) => module.subItems.length);

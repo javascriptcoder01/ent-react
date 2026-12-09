@@ -8,9 +8,8 @@ import ProgressBar from "@/features/marketing/components/progress/ProgressBar";
 import { downloadCsv, formatDateTime, titleCase } from "@/utils/formatters";
 import { toast } from "@/utils/toast";
 import { errorText } from "@/utils/whatsapp";
-import { SAMPLE_CAMPAIGN, SAMPLE_ID, SAMPLE_RECIPIENTS, SHOW_SAMPLE_CAMPAIGN } from "../sampleCampaign";
 import { WA_RECIPIENT_STATUSES } from "../whatsapp.constants";
-import { selectWaCampaigns, selectWaCampaignsLoading, selectWaRecipients, selectWaRecipientsLoading } from "../whatsappSelectors";
+import { selectWaCampaigns, selectWaCampaignsError, selectWaCampaignsLoading, selectWaRecipients, selectWaRecipientsError, selectWaRecipientsLoading } from "../whatsappSelectors";
 import { whatsappActions as a } from "../whatsappSlice";
 import { WaBadge } from "./WaUi";
 
@@ -25,7 +24,7 @@ const toMessage = (r) => ({ ...r, status: r.status === "sending" ? "queued" : r.
 
 const exportMessages = (id, rows) =>
     downloadCsv(
-        `whatsapp-campaign-${id === SAMPLE_ID ? "SAMPLE" : id}.csv`,
+        `whatsapp-campaign-${id}.csv`,
         ["Name", "Mobile", "Status", "Updated At", "Error"],
         rows.map((r) => [r.clientName, r.mobile, r.status, r.updatedAt, r.error]),
     );
@@ -37,10 +36,10 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
     const loading = useSelector(selectWaCampaignsLoading);
     const recipients = useSelector(selectWaRecipients);
     const recipientsLoading = useSelector(selectWaRecipientsLoading);
+    const campaignsError = useSelector(selectWaCampaignsError);
+    const recipientsError = useSelector(selectWaRecipientsError);
 
-    const rows = SHOW_SAMPLE_CAMPAIGN ? [...campaigns, SAMPLE_CAMPAIGN] : campaigns;
-    const selected = rows.find((c) => c.id === selectedId);
-    const isSample = selected?.id === SAMPLE_ID;
+    const selected = campaigns.find((c) => c.id === selectedId);
     const progressKey = JSON.stringify(selected?.counts ?? {});
 
     // Queued messages are sent only while this page is open
@@ -51,11 +50,11 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
 
     // Reload the message table when another campaign is picked or its counts change
     useEffect(() => {
-        if (selectedId > 0) dispatch(a.fetchRecipientsRequest(selectedId)); // the sample has no server data
+        if (selectedId > 0) dispatch(a.fetchRecipientsRequest(selectedId));
         else dispatch(a.clearRecipients());
     }, [selectedId, progressKey, dispatch]);
 
-    const messages = (isSample ? SAMPLE_RECIPIENTS : recipients).map(toMessage);
+    const messages = recipients.map(toMessage);
 
     const exportList = (rows) =>
         downloadCsv(
@@ -69,7 +68,7 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
 
     const downloadOne = async (campaign) => {
         try {
-            const list = campaign.id === SAMPLE_ID ? SAMPLE_RECIPIENTS : (await whatsappApi.recipients(campaign.id)).recipients ?? [];
+            const list = (await whatsappApi.recipients(campaign.id)).recipients ?? [];
             exportMessages(campaign.id, list.map(toMessage));
         } catch (e) {
             toast.error(errorText(e, "Could not export"));
@@ -77,14 +76,14 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
     };
 
     const columns = [
-        { key: "id", header: "ID", render: (c) => (c.id === SAMPLE_ID ? "—" : c.id) },
+        { key: "id", header: "ID" },
         {
             key: "campaign",
             header: "Campaign",
             render: (c) => (
                 <>
                     <span className="block font-medium text-heading">{c.templateName}</span>
-                    {c.id === SAMPLE_ID ? <span className="text-xs font-semibold text-warning">Sample · not a real campaign</span> : <span className="text-xs">Template {c.wid} · Authkey</span>}
+                    <span className="text-xs">Template {c.wid} · Authkey</span>
                 </>
             ),
         },
@@ -128,8 +127,11 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
             title="WhatsApp Campaign Progress"
             note={NOTE}
             columns={columns}
-            rows={rows}
+            rows={campaigns}
             loading={loading}
+            // pehle se data ho to ek fail hui refresh table nahi hatati (toast aata hai)
+            error={campaigns.length ? null : campaignsError}
+            onRetry={() => dispatch(a.startCampaignPolling())}
             searchText={(c) => [c.id, c.templateName, c.wid, c.status, c.createdBy].join(" ")}
             onExport={exportList}
             onNew={() => navigate("/marketing/campaigns?new=whatsapp")}
@@ -137,16 +139,17 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
             {selected && (
                 <CampaignDetails
                     key={selected.id}
-                    title={isSample ? selected.templateName : `${selected.templateName} (#${selected.id})`}
+                    title={`${selected.templateName} (#${selected.id})`}
                     icon="bx-message-rounded"
-                    subtitle={isSample ? "Preview only" : `Template ${selected.wid} · Authkey · by ${selected.createdBy} · ${formatDateTime(selected.createdAt)}`}
-                    warning={isSample ? "SAMPLE DATA: this is not a real campaign. Nothing was sent." : null}
+                    subtitle={`Template ${selected.wid} · Authkey · by ${selected.createdBy} · ${formatDateTime(selected.createdAt)}`}
                     badge={<WaBadge className={statusTone(selected.status)}>{titleCase(selected.status)}</WaBadge>}
                     statuses={WA_RECIPIENT_STATUSES}
                     counts={toCounts(selected)}
                     total={selected.total}
                     rows={messages}
-                    loading={!isSample && recipientsLoading && !recipients.length}
+                    loading={recipientsLoading && !recipients.length}
+                    error={recipients.length ? null : recipientsError}
+                    onRetry={() => dispatch(a.fetchRecipientsRequest(selected.id))}
                     columns={[
                         { key: "clientName", header: "Name", render: (r) => r.clientName || "N/A" },
                         { key: "mobile", header: "Mobile", render: (r) => r.mobile || "N/A" },

@@ -56,6 +56,10 @@ const Lead = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: false,
     },
+    address_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
     event_type: {
       type: DataTypes.STRING,
       allowNull: false,
@@ -78,7 +82,7 @@ const Lead = sequelize.define(
     },
     lead_source: {
       type: DataTypes.STRING,
-      allowNull: false,
+      allowNull: true, // Add Lead form ab nahi bhejta
     },
     lead_status: {
       type: DataTypes.STRING,
@@ -86,7 +90,7 @@ const Lead = sequelize.define(
     },
     state: {
       type: DataTypes.STRING(5),
-      allowNull: false,
+      allowNull: true, // anjaan city ka state code nahi hota
     },
     city: {
       type: DataTypes.STRING,
@@ -119,6 +123,26 @@ const Lead = sequelize.define(
   }
 );
 // Lead.sync({alter:true})
+
+// Lead ke event ka address (sql/leads_add_lead_entry.sql)
+const LeadAddress = sequelize.define(
+  "LeadAddress",
+  {
+    app_id: { type: DataTypes.INTEGER, allowNull: false },
+    venue: { type: DataTypes.STRING, allowNull: true },
+    address: { type: DataTypes.STRING(500), allowNull: true }, // line 1 + 2 ek field mein
+    state: { type: DataTypes.STRING(5), allowNull: true },
+    city: { type: DataTypes.STRING, allowNull: true },
+    postalCode: { type: DataTypes.STRING(10), allowNull: true },
+    country: { type: DataTypes.STRING(60), allowNull: false, defaultValue: "India" },
+    createdBy: { type: DataTypes.STRING, allowNull: true },
+  },
+  {
+    timestamps: true,
+    tableName: "lead_addresses",
+  }
+);
+Lead.belongsTo(LeadAddress, { foreignKey: "address_id", as: "address" });
 const LeadFollowUp = sequelize.define(
   "LeadFollowUp",
   {
@@ -354,6 +378,7 @@ const Address = sequelize.define(
 export {
   SalesTeam,
   Lead,
+  LeadAddress,
   LeadFollowUp,
   LeadInteraction,
   LeadTeamAssignment,

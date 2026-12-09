@@ -11,6 +11,7 @@ const page = (loader) => lazy(loader);
 // Paths are the same as the old EJS page routes, so bookmarks keep working
 const PAGES = [
   ["/admin/dashboard", page(() => import("@/features/dashboard/pages/DashboardPage"))],
+  ["/dashboard", page(() => import("@/features/dashboard/pages/UserDashboardPage"))],
   ["/company-reg", page(() => import("@/features/master/pages/CompanyFormPage"))],
   ["/companies", page(() => import("@/features/master/pages/CompanyListPage"))],
   ["/uploadfiles", page(() => import("@/features/files/pages/UploadFilesPage"))],
@@ -49,6 +50,7 @@ const PAGES = [
   ["/sales/todaysfollowup", page(() => import("@/features/sales/pages/LeadFollowUpsPage"))],
   ["/sales/team", page(() => import("@/features/sales/pages/SalesTeamListPage"))],
   ["/sales/assignteam", page(() => import("@/features/sales/pages/SalesTeamFormPage"))],
+  ["/sales/revenue", page(() => import("@/features/dashboard/pages/RevenueDashboardPage"))],
 ];
 
 const NotFoundPage = page(() => import("@/features/dashboard/pages/NotFoundPage"));

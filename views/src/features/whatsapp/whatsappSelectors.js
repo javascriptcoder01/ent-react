@@ -15,3 +15,5 @@ export const selectWaCampaigns = (s) => wa(s).campaigns;
 export const selectWaCampaignsLoading = (s) => wa(s).campaignsLoading;
 export const selectWaRecipients = (s) => wa(s).recipients;
 export const selectWaRecipientsLoading = (s) => wa(s).recipientsLoading;
+export const selectWaCampaignsError = (s) => wa(s).error.campaigns;
+export const selectWaRecipientsError = (s) => wa(s).error.recipients;

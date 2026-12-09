@@ -92,7 +92,7 @@ function* poll() {
             }
         } catch (e) {
             failure = errorText(e, "Campaign update failed");
-            yield put(a.campaignsFailed());
+            yield put(a.campaignsFailed(failure));
         }
         if (failure && failure !== lastError) toast.error(failure);
         lastError = failure;
@@ -109,8 +109,9 @@ function* loadRecipients({ payload: id }) {
         const { recipients = [] } = yield call(whatsappApi.recipients, id);
         yield put(a.fetchRecipientsSuccess(recipients));
     } catch (e) {
-        toast.error(errorText(e, "Error loading messages"));
-        yield put(a.fetchRecipientsFailure());
+        const message = errorText(e, "Error loading messages");
+        toast.error(message);
+        yield put(a.fetchRecipientsFailure(message));
     }
 }
 

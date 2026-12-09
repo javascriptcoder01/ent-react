@@ -4,6 +4,7 @@ import Card from "@/components/common/Card";
 import DataTable from "@/components/common/DataTable";
 import Input from "@/components/common/Input";
 import Pagination from "@/components/common/Pagination";
+import { RetryError } from "./CampaignDetails";
 
 const PAGE_SIZE = 10;
 
@@ -11,7 +12,7 @@ const PAGE_SIZE = 10;
  * Searchable, paged campaign list with a banner, Export and "+ Campaign".
  * searchText(row) -> string; onExport(filteredRows); onPageRows(visibleRows) is optional; children = detail panel
  */
-export default function CampaignProgressCard({ title, note, columns, rows, loading, error, searchText, onExport, exporting, onNew, onPageRows, children }) {
+export default function CampaignProgressCard({ title, note, columns, rows, loading, error, searchText, onExport, exporting, onNew, onPageRows, onRetry, children }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const filtered = rows.filter((row) => searchText(row).toLowerCase().includes(search.trim().toLowerCase()));
@@ -50,8 +51,14 @@ export default function CampaignProgressCard({ title, note, columns, rows, loadi
         <i className="bx bx-info-circle text-base" />
         <span>{note}</span>
       </p>
-      <DataTable columns={columns} rows={visible} loading={loading} error={error} emptyText="No campaigns have been sent yet" />
-      <Pagination page={current} totalPages={totalPages} onChange={setPage} info={`${filtered.length} campaigns`} />
+      {error ? (
+        <RetryError message={error} onRetry={onRetry} className="mx-5 mb-5" />
+      ) : (
+        <>
+          <DataTable columns={columns} rows={visible} loading={loading} emptyText="No campaigns have been sent yet" />
+          <Pagination page={current} totalPages={totalPages} onChange={setPage} info={`${filtered.length} campaigns`} />
+        </>
+      )}
       {children}
     </Card>
   );

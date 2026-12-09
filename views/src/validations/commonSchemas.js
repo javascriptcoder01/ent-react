@@ -76,3 +76,37 @@ export const leadSchema = {
   leadpriority: [rules.required("Lead priority is required.")],
   next_followup: [rules.required("Next follow-up is required.")],
 };
+
+// ---------- Lead Entry Form ----------
+// Step 1. existing = true ho to client ke fields locked hain, unki jaanch nahi hoti.
+export function validateLeadEntry(values, pocs, existing) {
+  const schema = {
+    location: [rules.required("Location is required.")],
+    event_date: [rules.required("Date of event is required.")],
+    next_followup: [rules.required("Follow up is required.")],
+    people_count: [(v) => (!v || /^\d+$/.test(v) ? "" : "Enter a whole number, 0 or more.")],
+  };
+  if (!existing) {
+    Object.assign(schema, {
+      clientType: [rules.required("Client type is required.")],
+      registrationDate: [rules.required("Registration date is required.")],
+      clientName: [rules.required("Client name is required.")],
+      phoneNumber: [rules.required("Phone is required."), rules.mobile()],
+      email: [rules.email()],
+    });
+  }
+  const errors = validate(values, schema);
+  if (!existing && values.clientType === "key-account" && (!pocs.length || pocs.some((p) => !p.name?.trim() || !p.contact?.trim()))) {
+    errors.pocDetails = "Each point of contact needs a name and contact number.";
+  }
+  return errors;
+}
+
+// Step 2
+export const validateLeadStatus = (values) =>
+  validate(values, {
+    event_type: [rules.required("Event type is required.")],
+    lead_status: [rules.required("Lead status is required.")],
+    leadpriority: [rules.required("Priority is required.")],
+    next_followup: [rules.required("Next follow up is required.")],
+  });
