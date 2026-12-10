@@ -21,7 +21,7 @@ export default function LoadError({ keys, className = "" }) {
     <div className={`flex flex-wrap items-center gap-3 ${className}`}>
       <ErrorMessage message={message} />
       <Button size="sm" variant="outline" icon="bx-refresh" onClick={() => failed.split(",").forEach((key) => dispatch(retryResource(key)))}>
-        Dobara try karein
+        Try again
       </Button>
     </div>
   );

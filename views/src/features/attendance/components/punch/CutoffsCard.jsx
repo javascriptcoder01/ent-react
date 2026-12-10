@@ -10,7 +10,7 @@ export default function CutoffsCard({ cutoffs }) {
   ];
 
   return (
-    <Card title="Aaj ke timings">
+    <Card title="Today's Timings">
       <dl className="grid grid-cols-2 gap-4">
         {rows.map(([label, time]) => (
           <div key={label}>

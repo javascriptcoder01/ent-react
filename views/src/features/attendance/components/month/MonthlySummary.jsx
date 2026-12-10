@@ -25,7 +25,7 @@ export default function MonthlySummary({ summary, lateCount }) {
         ))}
       </div>
       <p className="mt-3 text-xs">
-        Total {summary.totalDays} din · {summary.notMarked} din abhi baaki
+        Total {summary.totalDays} days · {summary.notMarked} days remaining to mark attendance.
       </p>
     </Card>
   );

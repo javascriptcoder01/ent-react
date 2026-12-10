@@ -572,7 +572,7 @@ function assertInRange(body, bundle) {
         maxAccuracyMeters: bundle.settings.maxGpsAccuracyMeters,
     });
     if (range.inRange) return range;
-    if (range.code === "OFFICE_NOT_SET") throw reject(400, "Office location set nahi hai, admin se baat karein", range.code);
+    if (range.code === "OFFICE_NOT_SET") throw reject(400, "Contact admin to set office location", range.code);
     if (range.code === "LOW_ACCURACY") {
         const meters = roundedAccuracy(body.accuracy);
         throw reject(400, `GPS accuracy kam hai (${meters}m). Thoda khule me aakar try karein`, range.code);
@@ -600,7 +600,7 @@ export const getToday = asyncHandler(async (req, res) => {
     else if (row?.punchOutAt) blocker = { message: "Aaj ka punch out ho chuka hai" };
     else if (!punchedIn) {
         blocker = dayBlocker(context, clock) ?? rowBlocker(row);
-        if (!blocker && !bundle.offices.length) blocker = { message: "Office location set nahi hai, admin se baat karein" };
+        if (!blocker && !bundle.offices.length) blocker = { message: "Contact admin to set office location" };
     }
 
     sendSuccess(res, {

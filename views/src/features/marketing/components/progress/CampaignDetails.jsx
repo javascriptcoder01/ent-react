@@ -14,7 +14,7 @@ export function RetryError({ message, onRetry, className = "" }) {
   return (
     <div className={`flex flex-wrap items-center gap-3 ${className}`}>
       <ErrorMessage message={message} />
-      {onRetry && <Button size="sm" variant="outline" icon="bx-refresh" onClick={onRetry}>Dobara try karein</Button>}
+      {onRetry && <Button size="sm" variant="outline" icon="bx-refresh" onClick={onRetry}>Try again</Button>}
     </div>
   );
 }

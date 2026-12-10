@@ -26,18 +26,18 @@ export const ATT_PERMISSIONS = toEnum(
 );
 
 export const PERMISSION_LABELS = Object.freeze({
-  ATT_PUNCH: "Punch in / out kar sake",
-  ATT_VIEW_OWN: "Apni attendance dekhe",
-  ATT_VIEW_ALL: "Sabki attendance dekhe",
-  ATT_MARK: "Attendance manually mark kare",
-  ATT_APPROVE_REGULARIZATION: "Regularization approve kare",
-  LEAVE_APPLY: "Leave apply kare",
-  LEAVE_APPROVE: "Leave approve kare",
-  LEAVE_MANAGE_TYPES: "Leave types manage kare",
-  HOLIDAY_MANAGE: "Holidays manage kare",
-  ATT_SETTINGS_MANAGE: "Attendance settings badle",
-  OFFICE_LOCATION_MANAGE: "Office locations manage kare",
-  ATT_PERMISSION_MANAGE: "Permissions manage kare",
+  ATT_PUNCH: "Punch In/ Punch Out",
+  ATT_VIEW_OWN: "See your attendance",
+  ATT_VIEW_ALL: "See all attendance",
+  ATT_MARK: "Mark attendance manually",
+  ATT_APPROVE_REGULARIZATION: "Approve regularization",
+  LEAVE_APPLY: "Apply for leave",
+  LEAVE_APPROVE: "Approve leaves",
+  LEAVE_MANAGE_TYPES: "Manage leave types",
+  HOLIDAY_MANAGE: "Manage holidays",
+  ATT_SETTINGS_MANAGE: "Manage attendance settings",
+  OFFICE_LOCATION_MANAGE: "Manage office locations",
+  ATT_PERMISSION_MANAGE: "Manage permissions",
 });
 
 // tone baad mein Badge colours se map hoga

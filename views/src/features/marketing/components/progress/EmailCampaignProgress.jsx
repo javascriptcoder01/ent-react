@@ -92,7 +92,7 @@ export default function EmailCampaignProgress({ selectedId, onSelect }) {
             <p className={`text-xs ${result?.error ? "text-danger" : ""}`} title={result?.error}>
               {c ? `${c.total} / ${c.total} processed (100%)` : result ? "Report unavailable" : "Loading report…"}
               {result?.error && (
-                <button type="button" className="ml-2 font-semibold text-primary underline" onClick={() => retry(r.campaignId)}>Dobara try karein</button>
+                <button type="button" className="ml-2 font-semibold text-primary underline" onClick={() => retry(r.campaignId)}>Try again</button>
               )}
             </p>
           </div>

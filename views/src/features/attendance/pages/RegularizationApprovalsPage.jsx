@@ -120,7 +120,7 @@ export default function RegularizationApprovalsPage() {
         />
       </FilterBar>
       <LoadError keys={["settings", "leaveTypes"]} className="mx-5 mt-4" />
-      <ResourceTable resourceKey="regularizations" columns={columns} rows={data?.rows ?? []} loading={loading} emptyText="Koi request nahi" />
+      <ResourceTable resourceKey="regularizations" columns={columns} rows={data?.rows ?? []} loading={loading} emptyText="No regularization requests found" />
       {data?.total > 0 && (
         <Pagination
           page={data.currentPage}

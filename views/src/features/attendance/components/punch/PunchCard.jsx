@@ -158,5 +158,5 @@ export default function PunchCard({ today, loadedAt, settings, leaveTypes }) {
   if (record?.punchOutAt) body = <Summary today={today} />;
   else if (record?.punchInAt) body = <PunchedIn today={today} loadedAt={loadedAt} settings={settings} />;
 
-  return <Card title="Aaj ki attendance">{body}</Card>;
+  return <Card title="Today's Attendance">{body}</Card>;
 }

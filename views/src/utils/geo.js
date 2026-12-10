@@ -6,9 +6,9 @@ const toRad = (deg) => (Number(deg) * Math.PI) / 180;
 const INSECURE = "Location sirf HTTPS ya localhost pe chalti hai";
 const UNSUPPORTED = "Is browser mein location support nahi hai";
 const ERRORS = {
-  1: "Location permission allow karein", // PERMISSION_DENIED
-  2: "Location nahi mil rahi, GPS / internet on karke dobara try karein", // POSITION_UNAVAILABLE
-  3: "Location lene mein zyada time lag gaya, dobara try karein", // TIMEOUT
+  1: "Allow location access", // PERMISSION_DENIED
+  2: "Location not available", // POSITION_UNAVAILABLE
+  3: "Location request timed out", // TIMEOUT
 };
 
 export function getCurrentPosition({ timeout = 15000 } = {}) {

@@ -49,8 +49,8 @@ export default function MyRegularizationsPage() {
   ];
 
   return (
-    <Card title="My Regularizations" bodyClassName="" actions={<Button icon="bx-plus" onClick={() => setAdding(true)}>Nayi request</Button>}>
-      <ResourceTable resourceKey="myRegularizations" columns={columns} rows={data ?? []} loading={loading} pageSize={10} emptyText="Koi request nahi" />
+    <Card title="My Regularizations" bodyClassName="" actions={<Button icon="bx-plus" onClick={() => setAdding(true)}>New Request</Button>}>
+      <ResourceTable resourceKey="myRegularizations" columns={columns} rows={data ?? []} loading={loading} pageSize={10} emptyText="No regularization requests found" />
       {adding && <NewRegularizationModal settings={settings.data.settings} requests={data ?? []} onClose={() => setAdding(false)} />}
       <ConfirmModal
         open={Boolean(cancelling)}

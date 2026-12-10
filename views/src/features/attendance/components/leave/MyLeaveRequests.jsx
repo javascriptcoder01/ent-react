@@ -62,7 +62,7 @@ export default function MyLeaveRequests({ today, timezone }) {
         <Select label="Status" placeholder="All" options={STATUS_OPTIONS} {...bind("status")} />
         <Select label="Year" placeholder="All" options={years} {...bind("year")} />
       </FilterBar>
-      <ResourceTable resourceKey="myLeaves" columns={columns} rows={data ?? []} loading={loading} pageSize={10} emptyText="Koi leave request nahi" />
+      <ResourceTable resourceKey="myLeaves" columns={columns} rows={data ?? []} loading={loading} pageSize={10} emptyText="No leave requests found" />
       <ConfirmModal
         open={Boolean(cancelling)}
         title="Leave cancel karein"

@@ -35,7 +35,7 @@ export default function NewRegularizationModal({ settings, requests, onClose }) 
   }
 
   return (
-    <Modal open title="Nayi regularization request" onClose={onClose}>
+    <Modal open title="New Regularization Request" onClose={onClose}>
       <div className="space-y-4">
         <Input
           type="date"
@@ -51,7 +51,7 @@ export default function NewRegularizationModal({ settings, requests, onClose }) 
         {check && !check.ok && <ErrorMessage tone="warning" message={`Request nahi bhej sakte: ${check.reason}`} />}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Close</Button>
-          <Button disabled={!check?.ok} onClick={() => setConfirmed(day)}>Aage badhein</Button>
+          <Button disabled={!check?.ok} onClick={() => setConfirmed(day)}>Next</Button>
         </div>
       </div>
     </Modal>

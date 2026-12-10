@@ -17,8 +17,8 @@ import LoadError from "@/features/attendance/components/LoadError";
 const REFRESH_MS = 60000;
 
 const LINKS = [
-  { tab: "my-leaves", label: "Leave apply karein", icon: "bx-calendar-minus", permission: ATT_PERMISSIONS.LEAVE_APPLY },
-  { tab: "my-attendance", label: "Meri attendance", icon: "bx-calendar-check", permission: ATT_PERMISSIONS.ATT_VIEW_OWN },
+  { tab: "my-leaves", label: "Apply for Leave", icon: "bx-calendar-minus", permission: ATT_PERMISSIONS.LEAVE_APPLY },
+  { tab: "my-attendance", label: "My Attendance", icon: "bx-calendar-check", permission: ATT_PERMISSIONS.ATT_VIEW_OWN },
 ];
 
 export default function PunchPage() {

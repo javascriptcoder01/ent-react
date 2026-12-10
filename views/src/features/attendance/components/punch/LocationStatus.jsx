@@ -11,7 +11,7 @@ import MiniMap from "./MiniMap";
 const formatDistance = (meters) => (meters < 1000 ? `${meters} m` : `${(meters / 1000).toFixed(1)} km`);
 
 function describe({ office, distanceMeters, inRange }, accuracy, maxAccuracy, punchedIn) {
-  if (!office) return { tone: "warning", text: "Office location set nahi hai, admin se baat karein" };
+  if (!office) return { tone: "warning", text: "Contact admin to set office location" };
   const acc = `Accuracy ±${Math.round(accuracy)} m`;
   if (maxAccuracy && accuracy > maxAccuracy) return { tone: "warning", text: `GPS accuracy kam hai, thoda khule me aayein · ${acc}` };
   if (inRange) {

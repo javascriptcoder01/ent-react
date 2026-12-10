@@ -146,7 +146,7 @@ export default function LeaveApprovalsPage() {
         </div>
       )}
 
-      <ResourceTable resourceKey="leaveRequests" columns={columns} rows={data?.rows ?? []} loading={loading} emptyText="Koi request nahi" />
+      <ResourceTable resourceKey="leaveRequests" columns={columns} rows={data?.rows ?? []} loading={loading} emptyText="No regularization requests found" />
       {data?.total > 0 && (
         <Pagination
           page={data.currentPage}

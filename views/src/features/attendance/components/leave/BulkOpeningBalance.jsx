@@ -164,7 +164,7 @@ export default function BulkOpeningBalance({ onClose }) {
     body = (
       <div className="flex flex-wrap items-center gap-3">
         <ErrorMessage message={loadError} />
-        <Button size="sm" variant="outline" icon="bx-refresh" onClick={load}>Dobara try karein</Button>
+        <Button size="sm" variant="outline" icon="bx-refresh" onClick={load}>Try again</Button>
       </div>
     );
   } else if (!employees) {
@@ -265,7 +265,7 @@ export default function BulkOpeningBalance({ onClose }) {
 
   return (
     // chalte waqt Esc / bahar click se band nahi hota
-    <AttModal open title="Opening balance (bulk)" size="max-w-2xl" onClose={running ? () => {} : onClose} footer={footer}>
+    <AttModal open title="Opening balance (bulk)" size="max-w-2xl" onClose={running ? () => { } : onClose} footer={footer}>
       {body}
     </AttModal>
   );
