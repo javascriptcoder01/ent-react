@@ -1,3 +1,4 @@
+// whatsappSlice.js
 import { createSlice } from "@reduxjs/toolkit";
 import { WA_SAVE_STATUS } from "./whatsapp.constants";
 

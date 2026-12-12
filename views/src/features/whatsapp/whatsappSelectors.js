@@ -1,3 +1,4 @@
+// whatsappSelectors.js
 const wa = (state) => state.whatsapp;
 
 export const selectWaTemplates = (s) => wa(s).templates;
