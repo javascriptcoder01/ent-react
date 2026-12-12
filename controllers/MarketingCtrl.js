@@ -33,7 +33,9 @@ import { randomUUID } from "node:crypto";
 import { WaTemplate, WaCampaign, WaCampaignRecipient } from "../models/MgmtSchema.js";
 import {
   BATCH_SIZE,
+  MAX_DELAY_MS,
   MAX_RECIPIENTS,
+  PACED_BUDGET_MS,
   countVariables,
   fetchTemplates,
   isAuthkeyConfigured,
@@ -2655,7 +2657,7 @@ export const createWaCampaign = async (req, res) => {
       return res.status(401).json({ success: false, message: "Unauthorized: Please log in" });
     }
 
-    const { wid, clientIds, mobiles, headerUrl, variables = [] } = req.body ?? {};
+    const { wid, clientIds, mobiles, headerUrl, variables = [], delayMs } = req.body ?? {};
     const useNumbers = Array.isArray(mobiles) && mobiles.length > 0;
     const list = useNumbers ? mobiles : clientIds;
 
@@ -2668,6 +2670,11 @@ export const createWaCampaign = async (req, res) => {
     }
     if (!Array.isArray(variables)) {
       return res.status(400).json({ success: false, message: "variables must be a list" });
+    }
+    // Gap between two messages; empty / missing = 0 (old batch behaviour)
+    const delay = delayMs === undefined || delayMs === null || delayMs === "" ? 0 : Number(delayMs);
+    if (!Number.isInteger(delay) || delay < 0 || delay > MAX_DELAY_MS) {
+      return res.status(400).json({ success: false, message: `Delay must be a whole number from 0 to ${MAX_DELAY_MS} ms` });
     }
 
     const template = await WaTemplate.findOne({ where: { app_id: appId, wid, status: "Approved" } });
@@ -2708,6 +2715,7 @@ export const createWaCampaign = async (req, res) => {
           templateName: template.name,
           type: template.type,
           headerUrl: mediaUrl,
+          delayMs: delay,
           total: people.length,
           createdBy: username,
         },
@@ -2781,6 +2789,7 @@ export const getWaCampaigns = async (req, res) => {
 };
 
 // ---------- Campaign: send next batch (called every 3s by the Campaign List page) ----------
+// delayMs = 0: up to BATCH_SIZE numbers in one Authkey call. delayMs > 0: one number per call to Authkey, delayMs apart.
 export const processWaCampaign = async (req, res) => {
   try {
     const appId = req.user?.app_id;
@@ -2812,17 +2821,16 @@ export const processWaCampaign = async (req, res) => {
       }
     );
 
-    // Atomic claim: two tabs can never take the same rows
-    const claimToken = randomUUID();
-    await WaCampaignRecipient.update(
-      { status: "sending", claimToken },
-      { where: { campaignId, status: "queued" }, limit: BATCH_SIZE }
-    );
-    const batch = await WaCampaignRecipient.findAll({ where: { claimToken } });
+    // Atomic claim: two tabs can never take the same rows. Returns null when nothing is left.
+    const sendNext = async (limit) => {
+      const claimToken = randomUUID();
+      await WaCampaignRecipient.update(
+        { status: "sending", claimToken },
+        { where: { campaignId, status: "queued" }, limit }
+      );
+      const batch = await WaCampaignRecipient.findAll({ where: { claimToken } });
+      if (!batch.length) return null;
 
-    let sent = 0;
-    let failed = 0;
-    if (batch.length) {
       const out = await sendBatch({
         wid: campaign.wid,
         type: campaign.type,
@@ -2841,8 +2849,34 @@ export const processWaCampaign = async (req, res) => {
           : { status: "failed", error: `Authkey ${out.status}: ${JSON.stringify(out.data)}`.slice(0, 500) },
         { where: { claimToken } }
       );
-      if (accepted) sent = batch.length;
-      else failed = batch.length;
+      return { count: batch.length, accepted };
+    };
+
+    let sent = 0;
+    let failed = 0;
+    const gap = Number(campaign.delayMs) || 0;
+    if (!gap) {
+      // No delay: one bulk call of up to BATCH_SIZE numbers (old behaviour)
+      const result = await sendNext(BATCH_SIZE);
+      if (result?.accepted) sent = result.count;
+      else if (result) failed = result.count;
+    } else {
+      // Delay set: one message at a time, `gap` ms apart, for at most PACED_BUDGET_MS per call.
+      // The first wait also covers the gap after the previous call's last message
+      // (+1 s because DATETIME keeps whole seconds only).
+      const last = await WaCampaignRecipient.max("updatedAt", {
+        where: { campaignId, status: { [Op.in]: ["sent", "delivered", "read", "failed"] } },
+      });
+      const started = Date.now();
+      let wait = last ? Math.max(0, gap + 1000 - (started - new Date(last).getTime())) : 0;
+      while (Date.now() - started + wait <= PACED_BUDGET_MS) {
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        const result = await sendNext(1);
+        if (!result) break;
+        if (result.accepted) sent += 1;
+        else failed += 1;
+        wait = gap;
+      }
     }
 
     const left = await WaCampaignRecipient.count({

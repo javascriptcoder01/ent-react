@@ -83,7 +83,7 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
             render: (c) => (
                 <>
                     <span className="block font-medium text-heading">{c.templateName}</span>
-                    <span className="text-xs">Template {c.wid} · Authkey</span>
+                    <span className="text-xs">Template {c.wid} · Authkey{c.delayMs > 0 ? ` · ${c.delayMs.toLocaleString("en-IN")} ms delay` : ""}</span>
                 </>
             ),
         },
@@ -141,7 +141,7 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
                     key={selected.id}
                     title={`${selected.templateName} (#${selected.id})`}
                     icon="bx-message-rounded"
-                    subtitle={`Template ${selected.wid} · Authkey · by ${selected.createdBy} · ${formatDateTime(selected.createdAt)}`}
+                    subtitle={`Template ${selected.wid} · Authkey${selected.delayMs > 0 ? ` · ${selected.delayMs.toLocaleString("en-IN")} ms delay` : ""} · by ${selected.createdBy} · ${formatDateTime(selected.createdAt)}`}
                     badge={<WaBadge className={statusTone(selected.status)}>{titleCase(selected.status)}</WaBadge>}
                     statuses={WA_RECIPIENT_STATUSES}
                     counts={toCounts(selected)}

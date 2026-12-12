@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Button from "@/components/common/Button";
 import Input, { Textarea } from "@/components/common/Input";
 import Modal from "@/components/common/Modal";
 import { toast } from "@/utils/toast";
 import { countVariables, MAX_RECIPIENTS, parseNumbers, readNumbersFile } from "@/utils/whatsapp";
-import { WA_TYPES } from "../whatsapp.constants";
+import { WA_DELAY_PRESETS, WA_MAX_DELAY_MS, WA_TYPES } from "../whatsapp.constants";
 import { selectWaCreatedCampaignId, selectWaSending, selectWaTemplates } from "../whatsappSelectors";
 import { whatsappActions as a } from "../whatsappSlice";
 import WaPanel from "./WaPanel";
@@ -26,6 +26,7 @@ export default function WaCampaignPanel({ selected, onClose }) {
     const [vars, setVars] = useState([]);
     const [source, setSource] = useState("clients"); // clients | numbers
     const [text, setText] = useState("");
+    const [delayMs, setDelayMs] = useState("0");
     const [confirming, setConfirming] = useState(false);
 
     useEffect(() => {
@@ -39,7 +40,12 @@ export default function WaCampaignPanel({ selected, onClose }) {
         navigate(`/marketing/whatsapp/campaigns?wa=${createdId}`);
     }, [createdId, dispatch, navigate]);
 
-    const templates = allTemplates.filter((t) => t.status === "Approved" && (!type || t.type === type));
+    // Template Type picks the list: Text -> approved text templates, Media -> approved media templates
+    const approved = allTemplates.filter((t) => t.status === "Approved");
+    const templates = approved.filter((t) => !type || t.type === type);
+    const typeOptions = WA_TYPES.map((o) => ({ ...o, label: `${o.label} (${approved.filter((t) => t.type === o.value).length})` }));
+    const delay = delayMs === "" ? 0 : Number(delayMs);
+    const delayValid = Number.isInteger(delay) && delay >= 0 && delay <= WA_MAX_DELAY_MS;
     const template = templates.find((t) => t.wid === wid);
     const numbers = useMemo(() => parseNumbers(text), [text]);
     const count = source === "clients" ? selected.size : numbers.valid.length;
@@ -74,6 +80,7 @@ export default function WaCampaignPanel({ selected, onClose }) {
         if (count > MAX_RECIPIENTS) return toast.error(`Max ${MAX_RECIPIENTS} recipients per campaign`);
         if (template.type === "media" && !headerUrl.startsWith("https://")) return toast.error("Media URL (https) is required");
         if (vars.some((v) => !v.trim())) return toast.error("Fill all variables");
+        if (!delayValid) return toast.error(`Delay must be a whole number from 0 to ${WA_MAX_DELAY_MS} ms`);
         setConfirming(true);
     };
 
@@ -84,6 +91,7 @@ export default function WaCampaignPanel({ selected, onClose }) {
                 wid,
                 headerUrl,
                 variables: vars,
+                delayMs: delay,
                 ...(source === "clients" ? { clientIds: [...selected.keys()] } : { mobiles: numbers.valid }),
             }),
         );
@@ -104,14 +112,22 @@ export default function WaCampaignPanel({ selected, onClose }) {
 
             <form onSubmit={submit} noValidate className="grid gap-4 lg:grid-cols-2">
                 <div className="space-y-4">
-                    <WaSelect label="Template Type" placeholder="All types" options={WA_TYPES} value={type} onChange={pickType} />
-                    <WaSelect
-                        label="Approved Template"
-                        placeholder="Select template"
-                        value={wid}
-                        onChange={(e) => pickTemplate(e.target.value)}
-                        options={templates.map((t) => ({ value: t.wid, label: `${t.name} (${t.category})` }))}
-                    />
+                    <WaSelect label="Template Type" placeholder="All types" options={typeOptions} value={type} onChange={pickType} />
+                    <div>
+                        <WaSelect
+                            label="Approved Template"
+                            placeholder={type ? `Select ${type} template` : "Select template"}
+                            value={wid}
+                            onChange={(e) => pickTemplate(e.target.value)}
+                            options={templates.map((t) => ({ value: t.wid, label: `${t.name} (${t.category})` }))}
+                        />
+                        {type && !templates.length && (
+                            <p className="mt-1 text-xs text-warning">
+                                No approved {type} template yet. Open <Link to="/marketing/templates" className="font-medium underline">Templates</Link>, edit the
+                                template and set its Type to {type === "media" ? "Media" : "Text"}.
+                            </p>
+                        )}
+                    </div>
                     {template?.type === "media" && (
                         <Input label="Header Media URL (https)" value={headerUrl} onChange={(e) => setHeaderUrl(e.target.value)} />
                     )}
@@ -143,6 +159,44 @@ export default function WaCampaignPanel({ selected, onClose }) {
                         </>
                     )}
 
+                    <div>
+                        <Input
+                            label="Delay (ms)"
+                            type="number"
+                            min={0}
+                            max={WA_MAX_DELAY_MS}
+                            step={100}
+                            inputMode="numeric"
+                            list="wa-delay-presets"
+                            value={delayMs}
+                            onChange={(e) => setDelayMs(e.target.value)}
+                            error={delayValid ? undefined : `Whole number from 0 to ${WA_MAX_DELAY_MS}`}
+                        />
+                        <datalist id="wa-delay-presets">
+                            {WA_DELAY_PRESETS.map((ms) => (
+                                <option key={ms} value={ms} />
+                            ))}
+                        </datalist>
+                        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Delay presets">
+                            {WA_DELAY_PRESETS.map((ms) => (
+                                <button
+                                    key={ms}
+                                    type="button"
+                                    aria-pressed={delay === ms}
+                                    onClick={() => setDelayMs(String(ms))}
+                                    className={`rounded-md border px-2.5 py-1 text-xs ${delay === ms ? "border-primary bg-primary-soft text-primary" : "border-border hover:bg-body"}`}
+                                >
+                                    {ms ? `${ms} ms` : "No delay"}
+                                </button>
+                            ))}
+                        </div>
+                        <p className="mt-1 text-xs">
+                            {delay > 0 && delayValid
+                                ? `One message every ${(delay / 1000).toLocaleString("en-IN")} s.`
+                                : "0 = no gap: numbers go out in batches of 200."}
+                        </p>
+                    </div>
+
                     <p className="rounded-md bg-body px-4 py-2 text-sm">
                         <strong className="text-heading">{count}</strong> recipient(s) selected
                         {source === "numbers" && ` · ${numbers.invalid} invalid · ${numbers.duplicates} duplicate`}
@@ -172,6 +226,11 @@ export default function WaCampaignPanel({ selected, onClose }) {
                 }
             >
                 <p>The real template &quot;{template?.name}&quot; will be sent to {count} recipient(s). It cannot be undone.</p>
+                {delay > 0 && (
+                    <p className="mt-2 text-sm">
+                        Delay {delay.toLocaleString("en-IN")} ms between messages: about {Math.max(1, Math.ceil((count * delay) / 60000))} min in total. Keep the Campaign List page open while it runs.
+                    </p>
+                )}
             </Modal>
         </WaPanel>
     );

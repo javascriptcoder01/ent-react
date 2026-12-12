@@ -9,6 +9,8 @@ export const AUTHKEY = {
 };
 export const BATCH_SIZE = 200; // numbers per Authkey bulk call
 export const MAX_RECIPIENTS = 5000; // per campaign
+export const MAX_DELAY_MS = 60000; // largest gap a user can set between two messages
+export const PACED_BUDGET_MS = 20000; // with a delay, one process call keeps sending for at most this long
 export const BODY_LIMIT = 1024;
 
 // Verify these status codes against your Authkey console

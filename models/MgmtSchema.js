@@ -240,6 +240,11 @@ const WaCampaign = sequelize.define('WaCampaign', {
     type: DataTypes.STRING(1024),
     allowNull: true,
   },
+  delayMs: {
+    type: DataTypes.INTEGER, // gap between two messages; 0 = batches of BATCH_SIZE (sql/wa_campaign_delay.sql)
+    allowNull: false,
+    defaultValue: 0,
+  },
   total: {
     type: DataTypes.INTEGER, // all recipients incl. skipped
     allowNull: false,
