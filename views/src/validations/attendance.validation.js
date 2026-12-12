@@ -50,11 +50,11 @@ export function validateRegularizationForm(v = {}, { today, daysLimit } = {}) {
 
   return collect([
     ["date", isDate(v.date), "Date chunein"],
-    ["date", age >= 0, "Future date ki regularization nahi ho sakti"],
-    ["date", daysLimit === undefined || age <= daysLimit, `Sirf pichhle ${daysLimit} din ki regularization ho sakti hai`],
-    ["requestedPunchIn", punchIn !== null, "Punch in time dalein"],
-    ["requestedPunchOut", punchOut !== null, "Punch out time dalein"],
-    ["requestedPunchOut", punchIn === null || punchOut === null || punchOut > punchIn, "Punch out, punch in ke baad hona chahiye"],
+    ["date", age >= 0, "Can allow only past or today date regularization"],
+    ["date", daysLimit === undefined || age <= daysLimit, `Only ${daysLimit} days of regularization allowed`],
+    ["requestedPunchIn", punchIn !== null, "Allow punch in time"],
+    ["requestedPunchOut", punchOut !== null, "Allow punch out time"],
+    ["requestedPunchOut", punchIn === null || punchOut === null || punchOut > punchIn, "Punch out, after punch in time"],
     reasonCheck(v.reason),
   ]);
 }

@@ -21,7 +21,7 @@ import { useSaveOp } from "../hooks/useSaveOp";
 import ResourceTable from "@/features/attendance/components/ResourceTable";
 import LoadError from "@/features/attendance/components/LoadError";
 
-const CANCEL_TEXT = "Future dates hat jaayengi aur balance wapas aayega; pichhli dates ABSENT ho jaayengi";
+const CANCEL_TEXT = "Future dates will be removed and their leave balance restored; today and past dates will be marked Absent";
 
 export default function LeaveApprovalsPage() {
   const dispatch = useAppDispatch();
@@ -54,10 +54,10 @@ export default function LeaveApprovalsPage() {
     onChange: (e) => setFilters((current) => ({ ...current, [name]: e.target.value, page: 1 })),
   });
 
-  // approve / add ke baad skip hui dates band karne tak dikhti rahein
+  // After approve / add, keep showing the skipped dates until the notice is closed
   const done = (result) => {
     const skipped = result.skippedDates ?? [];
-    setNotice(skipped.length ? `${skipped.map(formatShortDate).join(", ")} ko employee present tha, us din leave nahi lagi` : "");
+    setNotice(skipped.length ? `Leave was not applied on ${skipped.map(formatShortDate).join(", ")} because the employee was present.` : "");
     setReview(null);
     setAdding(false);
   };
@@ -65,7 +65,7 @@ export default function LeaveApprovalsPage() {
   const actions = (row) => {
     const own = row.empId === myEmpId && !isAdmin;
     if (row.status === REQUEST_STATUS.PENDING) {
-      if (own) return <span className="text-xs">Aapki request</span>;
+      if (own) return <span className="text-xs">Your request</span>;
       return (
         <div className="flex gap-2">
           <Button size="sm" variant="success" onClick={() => setReview({ request: row, approve: true })}>Approve</Button>
@@ -86,7 +86,7 @@ export default function LeaveApprovalsPage() {
     return (
       <span className="whitespace-nowrap">
         <b className={short ? "text-danger" : "text-heading"}>{formatDays(closing)}</b>
-        {pending > 0 && <span className="block text-xs">pending {Number(pending)}</span>}
+        {pending > 0 && <span className="block text-xs">{Number(pending)} pending</span>}
       </span>
     );
   };
@@ -111,7 +111,7 @@ export default function LeaveApprovalsPage() {
     { key: "available", header: "Available", render: available },
     { key: "status", header: "Status", render: (r) => <RequestStatusBadge status={r.status} /> },
     { key: "createdAt", header: "Applied on", render: (r) => nowrap(formatLeaveDate(toLocalDate(r.createdAt, timezone))) },
-    // chaudi table mein bhi buttons dikhte rahein
+    // Keep the buttons visible even when the table is wide
     { key: "actions", header: "Actions", className: "md:sticky md:right-0 md:bg-surface", render: actions },
   ];
 
@@ -121,7 +121,7 @@ export default function LeaveApprovalsPage() {
     <Card
       title="Leave Approvals"
       bodyClassName=""
-      actions={<Button icon="bx-plus" onClick={() => setAdding(true)}>Leave add karein (employee ke liye)</Button>}
+      actions={<Button icon="bx-plus" onClick={() => setAdding(true)}>Add Leave for Employee</Button>}
     >
       <FilterBar>
         <Select label="Status" placeholder="All" options={STATUS_OPTIONS} {...filter("status")} />
@@ -129,7 +129,7 @@ export default function LeaveApprovalsPage() {
         <Input
           type="search"
           label="Employee"
-          placeholder="Search name"
+          placeholder="Search by name"
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -146,12 +146,12 @@ export default function LeaveApprovalsPage() {
         </div>
       )}
 
-      <ResourceTable resourceKey="leaveRequests" columns={columns} rows={data?.rows ?? []} loading={loading} emptyText="No regularization requests found" />
+      <ResourceTable resourceKey="leaveRequests" columns={columns} rows={data?.rows ?? []} loading={loading} emptyText="No leave requests found" />
       {data?.total > 0 && (
         <Pagination
           page={data.currentPage}
           totalPages={data.totalPages}
-          info={`${data.total} requests`}
+          info={`${data.total} ${data.total === 1 ? "request" : "requests"}`}
           onChange={(page) => setFilters((current) => ({ ...current, page }))}
         />
       )}
@@ -163,7 +163,7 @@ export default function LeaveApprovalsPage() {
         title={`Cancel leave — ${cancelling?.employee?.name ?? ""}`}
         message={cancelling && `${dateRange(cancelling)}. ${CANCEL_TEXT}.`}
         confirmLabel="Cancel leave"
-        cancelLabel="Wapas"
+        cancelLabel="Keep leave"
         loading={cancelSaving}
         onConfirm={() => cancel({ id: cancelling.id }, () => setCancelling(null))}
         onClose={() => setCancelling(null)}

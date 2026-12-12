@@ -1,3 +1,4 @@
+// Attendance Hub Page - Main interface for attendance-related features
 import { useEffect } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Button from "@/components/common/Button";

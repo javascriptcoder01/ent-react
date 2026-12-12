@@ -107,7 +107,7 @@ export default function OfficeMap({ point, radius, onPick, onError }) {
     objects.current?.circle.setRadius(Number(radius) || 0);
   }, [google, radius]);
 
-  if (error) return <ErrorMessage tone="warning" message={`${error}. Neeche latitude / longitude haath se bharein.`} />;
+  if (error) return <ErrorMessage tone="warning" message={`${error}. Fill below latitude / longitude.`} />;
 
   return (
     <div className="space-y-2">

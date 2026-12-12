@@ -1,4 +1,4 @@
-// Admin kisi employee ki leave seedhe add (approved) kare — purani date bhi
+// Admin adds leave for an employee directly (approved immediately) — past dates allowed
 import { useEffect, useState } from "react";
 import Button from "@/components/common/Button";
 import Input, { Select } from "@/components/common/Input";
@@ -15,13 +15,13 @@ import { leaveBlocker } from "./LeaveDaysPreview";
 import LeaveFields from "./LeaveFields";
 import LoadError from "@/features/attendance/components/LoadError";
 
-// excludeEmpId: non-admin apne liye add nahi kar sakta
+// excludeEmpId: a non-admin cannot add leave for themselves
 export default function AdminLeaveForm({ types, excludeEmpId, onSaved, onClose }) {
   const dispatch = useAppDispatch();
   const balances = useAppSelector(selectResource("balances"));
   const [search, setSearch] = useState("");
   const query = useDebounce(search.trim());
-  const [employee, setEmployee] = useState(null); // search badalne par bhi chuna hua rahe
+  const [employee, setEmployee] = useState(null); // keep the selected employee even when the search changes
   const [values, setValues] = useState({ leaveTypeId: "", fromDate: "", toDate: "", dayType: "FULL", reason: "" });
   const [errors, setErrors] = useState({});
   const [save, saving] = useSaveOp(adminAddLeave);
@@ -52,9 +52,9 @@ export default function AdminLeaveForm({ types, excludeEmpId, onSaved, onClose }
   };
 
   return (
-    <Modal open title="Leave add karein (employee ke liye)" onClose={onClose} size="max-w-lg">
+    <Modal open title="Add Leave for Employee" onClose={onClose} size="max-w-lg">
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <Input type="search" label="Employee search" placeholder="Name likhein" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input type="search" label="Employee search" placeholder="Search by name" value={search} onChange={(e) => setSearch(e.target.value)} />
         <LoadError keys={["balances"]} />
         <Select
           label="Employee"

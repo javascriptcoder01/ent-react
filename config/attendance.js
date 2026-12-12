@@ -1,5 +1,5 @@
-// ================= Attendance module: constants + auth adapter =================
 
+// attendance.js
 // Object aur uske andar ke sab objects/arrays freeze karo
 const deepFreeze = (value) => {
     Object.values(value).forEach((v) => v && typeof v === "object" && deepFreeze(v));

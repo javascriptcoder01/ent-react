@@ -12,11 +12,13 @@ import { useSaveOp } from "../../hooks/useSaveOp";
 import ResourceTable from "@/features/attendance/components/ResourceTable";
 import ConfirmModal from "@/features/attendance/components/ConfirmModal";
 
+// Columns ka order: pehle attendance, phir leave, phir admin wali permissions
 const GROUPS = {
   Attendance: [P.ATT_PUNCH, P.ATT_VIEW_OWN, P.ATT_VIEW_ALL, P.ATT_MARK, P.ATT_APPROVE_REGULARIZATION],
   Leave: [P.LEAVE_APPLY, P.LEAVE_APPROVE, P.LEAVE_MANAGE_TYPES],
   Admin: [P.HOLIDAY_MANAGE, P.ATT_SETTINGS_MANAGE, P.OFFICE_LOCATION_MANAGE, P.ATT_PERMISSION_MANAGE],
 };
+const PERMISSION_KEYS = Object.values(GROUPS).flat();
 
 const EMPLOYEE = [P.ATT_PUNCH, P.ATT_VIEW_OWN, P.LEAVE_APPLY];
 const PRESETS = {
@@ -72,28 +74,21 @@ export default function PermissionsTab() {
     reset({ empId: row.id }, () => dropDraft(row.id));
   };
 
-  const permissionColumns = Object.entries(GROUPS).flatMap(([group, keys]) =>
-    keys.map((key) => ({
-      key,
-      className: "text-center",
-      header: (
-        <span className="block w-20 whitespace-normal">
-          <span className="block text-[10px] text-primary">{group}</span>
-          {PERMISSION_LABELS[key]}
-        </span>
-      ),
-      render: (row) => (
-        <input
-          type="checkbox"
-          className="size-4 accent-primary"
-          aria-label={`${row.name}: ${PERMISSION_LABELS[key]}`}
-          checked={keysOf(row).includes(key)}
-          disabled={row.isAdmin}
-          onChange={() => toggle(row, key)}
-        />
-      ),
-    })),
-  );
+  const permissionColumns = PERMISSION_KEYS.map((key) => ({
+    key,
+    className: "text-center",
+    header: <span className="block w-20 whitespace-normal">{PERMISSION_LABELS[key]}</span>,
+    render: (row) => (
+      <input
+        type="checkbox"
+        className="size-4 accent-primary"
+        aria-label={`${row.name}: ${PERMISSION_LABELS[key]}`}
+        checked={keysOf(row).includes(key)}
+        disabled={row.isAdmin}
+        onChange={() => toggle(row, key)}
+      />
+    ),
+  }));
 
   const menuColumn = {
     key: "menu",
@@ -166,21 +161,16 @@ export default function PermissionsTab() {
     <section className="card">
       <div className="card-header">
         <h5 className="text-base">Permissions</h5>
-        <Button size="sm" icon="bx-menu" loading={savingMenu} onClick={() => setGiveAll(true)}>Sab employees ko Attendance menu do</Button>
+        <Button size="sm" icon="bx-menu" loading={savingMenu} onClick={() => setGiveAll(true)}>Give to all attendance menus for all employees</Button>
         <Input type="search" placeholder="Search name / username" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
-      <p className="px-5 pt-3 text-xs">
-        Menu dikhne ke liye yeh On hona chahiye. Andar kaun se tabs dikhenge, woh neeche ki permissions tay karti hain. Employee ko re-login ke baad menu
-        dikhega.
-      </p>
-      <p className="px-5 pt-1 text-xs">Checkbox badalne ke baad us row ka Save dabayein. Employee ko dobara login karne par naye tabs dikhenge.</p>
       <ResourceTable resourceKey="permissions" columns={columns} rows={data?.employees ?? []} loading={loading && !data} pageSize={10} emptyText="Koi employee nahi mila" />
       <ConfirmModal
         open={giveAll}
-        title="Attendance menu sabko dein"
-        message="Saare active employees ke HR menu mein Attendance jud jaayega. Unki baaki permissions waisi hi rahengi."
-        confirmLabel="Sabko dein"
-        cancelLabel="Wapas"
+        title="Give Attendance menu to all employees"
+        message="Add attendance menu access to all employees. This will override any existing menu access settings."
+        confirmLabel="Give to all"
+        cancelLabel="Cancel"
         confirmVariant="primary"
         loading={savingMenu}
         onConfirm={() => saveMenu({ all: true, enabled: true }, () => setGiveAll(false))}

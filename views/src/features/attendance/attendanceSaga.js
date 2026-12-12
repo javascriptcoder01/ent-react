@@ -1,4 +1,4 @@
-// attendanceSaga.js — do maps (QUERIES, MUTATIONS) se chalne wale generic workers
+// attendanceSaga.js — generic workers driven by two maps (QUERIES, MUTATIONS)
 import { call, cancel, fork, put, select, take, takeEvery, takeLeading } from "redux-saga/effects";
 import { attendanceApi as api } from "@/api/services/attendance.api";
 import { getErrorMessage } from "@/utils/errorHandler";
@@ -10,7 +10,7 @@ import { attendanceReducerActions as actions } from "./attendanceSlice";
 import { selectResource } from "./attendanceSelectors";
 
 const query = (key, request) => ({ key, request });
-const pending = (request) => () => request({ status: "PENDING", limit: 1 }); // sirf total chahiye
+const pending = (request) => () => request({ status: "PENDING", limit: 1 }); // only the total is needed
 const FRESH_MS = 30000;
 
 const QUERIES = {
@@ -40,7 +40,7 @@ const QUERIES = {
   [a.fetchPendingRegularizations.type]: query("pendingRegularizations", pending(api.getRegularizations)),
 };
 
-// op = action aur api function ka naam; refresh = success ke baad dobara laane wale fetch actions
+// op = name of the action and the API function; refresh = fetch actions to re-run after success
 const mutation = (op, refresh, extra) => ({ op, request: api[op], refresh, ...extra });
 
 const DAY_VIEWS = [a.fetchDaily, a.fetchReport, a.fetchUserMonth];
@@ -51,7 +51,7 @@ const PUNCH_VIEWS = [a.fetchToday, a.fetchMyMonth, a.fetchMyBalance];
 const LEAVE_COUNT = a.fetchPendingLeaves;
 const REG_COUNT = a.fetchPendingRegularizations;
 
-// apna menu badla ho to sidebar turant taaza
+// Refresh the sidebar immediately when the current user's own menu access changed
 function* refreshSidebar(input) {
   const { data } = yield select(selectResource("myPermissions"));
   if (input.all || input.empIds?.includes(data?.empId)) yield put(sessionRequested());
@@ -79,7 +79,9 @@ const MUTATIONS = {
   [a.cancelLeave.type]: mutation("cancelLeave", [a.fetchMyLeaves, a.fetchMyBalance, a.fetchMyBalanceLogs, a.fetchLeaveRequests, a.fetchBalances, LEAVE_COUNT]),
   [a.adminAddLeave.type]: mutation("adminAddLeave", [a.fetchLeaveRequests, a.fetchBalances, ...DAY_VIEWS]),
   [a.adjustBalance.type]: mutation("adjustBalance", [a.fetchBalances, a.fetchBalanceLogs]),
-  [a.createRegularization.type]: mutation("createRegularization", [a.fetchMyRegularizations, a.fetchMyMonth, REG_COUNT], { message: "Request admin ko bhej di gayi" }),
+  [a.createRegularization.type]: mutation("createRegularization", [a.fetchMyRegularizations, a.fetchMyMonth, REG_COUNT], {
+    message: "Regularization request submitted for approval.",
+  }),
   [a.approveRegularization.type]: mutation("approveRegularization", [a.fetchRegularizations, a.fetchBalances, ...DAY_VIEWS, REG_COUNT]),
   [a.rejectRegularization.type]: mutation("rejectRegularization", [a.fetchRegularizations, REG_COUNT]),
   [a.cancelRegularization.type]: mutation("cancelRegularization", [a.fetchMyRegularizations, REG_COUNT]),
@@ -100,7 +102,8 @@ function* queryWorker({ key, request }, { payload }) {
   }
 }
 
-// takeLatest jaisa, par wahi params dobara na laaye: chal rahi request ya 30 sec ke andar ka data kaafi hai
+// Like takeLatest, but skips a repeat request for the same params:
+// a running request or data loaded within the last 30 seconds is enough
 function* watchQuery(type, config) {
   const signature = (params) => JSON.stringify(params ?? null);
   let task = null;
@@ -128,7 +131,7 @@ function* retry({ payload: key }) {
   yield put(refetch(fetchAction, yield select(selectResource(key))));
 }
 
-// Sirf wahi resource dobara laao jo pehle maanga ja chuka hai, usi params ke saath
+// Re-fetch only resources that were already requested, using their last params
 function* refreshResources(fetchCreators) {
   for (const fetchAction of fetchCreators) {
     const resource = yield select(selectResource(QUERIES[fetchAction.type].key));
@@ -138,7 +141,7 @@ function* refreshResources(fetchCreators) {
   }
 }
 
-// Punch se pehle location; na mile to null (API call nahi hogi)
+// Get the location before a punch; returns null if unavailable (no API call is made)
 function* locate() {
   yield put(actions.locationStarted());
   try {
@@ -169,7 +172,7 @@ function* mutationWorker({ op, request, refresh, needsLocation, after, message: 
     yield* refreshResources(refresh);
     if (after) yield* after(input);
   } catch (error) {
-    // OUT_OF_RANGE jaise errors ka message backend se hi aata hai (distance ke saath)
+    // Errors such as OUT_OF_RANGE carry their message (with the distance) from the backend
     const message = getErrorMessage(error);
     yield call(toast.error, message);
     yield put(actions.saveFailed({ op, error: message, code: error?.response?.data?.code }));

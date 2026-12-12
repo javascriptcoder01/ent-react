@@ -1,4 +1,4 @@
-// "→ PL, max 10" jaisa carry forward text (leave types table aur policy overview dono ke liye)
+// Carry forward text such as "→ PL, max 10" (used by both the leave types table and the policy overview)
 export function carryText(type, types) {
   if (!type.carryForward) return "No";
   const target = types.find((t) => t.id === type.carryForwardToTypeId)?.code ?? type.code;

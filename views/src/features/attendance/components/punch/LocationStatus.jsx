@@ -15,7 +15,7 @@ function describe({ office, distanceMeters, inRange }, accuracy, maxAccuracy, pu
   const acc = `Accuracy ±${Math.round(accuracy)} m`;
   if (maxAccuracy && accuracy > maxAccuracy) return { tone: "warning", text: `GPS accuracy kam hai, thoda khule me aayein · ${acc}` };
   if (inRange) {
-    return { tone: "success", text: `Aap office range me ho · ${formatDistance(distanceMeters)} door (limit ${office.radiusMeters} m) · ${acc}` };
+    return { tone: "success", text: `You are in office range · ${formatDistance(distanceMeters)} distance (limit ${office.radiusMeters}) · ${acc}` };
   }
   const far = `Office se ${formatDistance(distanceMeters)} door hain`;
   return { tone: "error", text: punchedIn ? `${far} · ${acc}` : `${far} — punch in nahi hoga` };

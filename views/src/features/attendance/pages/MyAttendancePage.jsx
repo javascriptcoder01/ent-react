@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Button from "@/components/common/Button";
 import { useAppDispatch } from "@/hooks/useAppDispatch";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import { monthLabel, shiftMonth, todayInTz } from "@/utils/attendanceTime";
-import { fetchMyMonth, fetchSettings } from "../attendanceActions";
+import { fetchMyMonth, fetchMyRegularizations, fetchSettings } from "../attendanceActions";
 import { selectResource } from "../attendanceSelectors";
 import AttendanceCalendar from "../components/month/AttendanceCalendar";
 import AttendanceList from "../components/month/AttendanceList";
@@ -22,10 +22,25 @@ const VIEWS = [
 const isMonth = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value ?? "");
 const defaultView = () => (window.matchMedia("(max-width: 767px)").matches ? "list" : "calendar");
 
+// API response kisi bhi shape me aaye (array / { rows } / { requests }) — list nikaal lo
+const toList = (data) => (Array.isArray(data) ? data : data?.rows ?? data?.requests ?? []);
+const dateOf = (item) => String(item?.attDate ?? item?.date ?? "").slice(0, 10);
+
+// Punch-in bhool gaya: pichhla working day jisme punch-in nahi hua
+// (abhi tak koi record nahi, ya system ne auto Leave / Absent lagaya)
+function forgotPunchIn(day, today) {
+  const date = dateOf(day);
+  if (!date || !today || date >= today) return false;
+  if (day.state === "BEFORE_JOINING" || day.state === "UPCOMING") return false;
+  if (!day.status) return day.calendar === "WORKING";
+  return !day.punchInAt && day.source === "SYSTEM" && ["ABSENT", "LEAVE"].includes(day.status);
+}
+
 export default function MyAttendancePage() {
   const dispatch = useAppDispatch();
   const settingsResource = useAppSelector(selectResource("settings"));
   const monthResource = useAppSelector(selectResource("myMonth"));
+  const regResource = useAppSelector(selectResource("myRegularizations"));
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState(null);
   const [regularizing, setRegularizing] = useState(null);
@@ -41,21 +56,66 @@ export default function MyAttendancePage() {
   }, [dispatch]);
 
   useEffect(() => {
-    if (month) dispatch(fetchMyMonth({ month }));
+    if (!month) return;
+    dispatch(fetchMyMonth({ month }));
+    dispatch(fetchMyRegularizations({ month }));
   }, [dispatch, month]);
 
   // doosre month ka purana data na dikhe
   const data = monthResource.data?.month === month ? monthResource.data : null;
+
+  // date → us din ki sabse nayi regularization request (poora object: reason, adminRemark, status ...)
+  const requests = useMemo(() => {
+    const map = {};
+    toList(regResource.data)
+      .filter((r) => dateOf(r).startsWith(month ?? "-"))
+      .sort((a, b) => String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")))
+      .forEach((r) => {
+        map[dateOf(r)] = r;
+      });
+    return map;
+  }, [regResource.data, month]);
+
+  // har din ke saath: regularization (object), request (status), disabled, forgot (blinker)
+  const days = useMemo(
+    () =>
+      (data?.days ?? []).map((day) => {
+        const regularization = requests[dateOf(day)] ?? null;
+        const request = regularization?.status ?? null;
+        const pending = request === "PENDING";
+        return {
+          ...day,
+          regularization,
+          request,
+          disabled: pending,
+          forgot: !pending && forgotPunchIn(day, today),
+        };
+      }),
+    [data?.days, requests, today],
+  );
+
   if (!settings || !data) return <PageState keys={["settings", "myMonth"]} />;
 
   const go = (changes) => setParams({ month, view, ...changes }, { replace: true });
+
+  // pending request wala din: kuch mat kholo
+  const select = (day) => {
+    if (!day?.disabled) setSelected(day);
+  };
 
   const regularize = (day) => {
     setSelected(null);
     setRegularizing(day);
   };
 
-  const views = { days: data.days, today, timezone: settings.timezone, onSelect: setSelected };
+  // form band hone par request list + month dobara lao, taaki "Pending" turant dikhe
+  const closeRegularize = () => {
+    setRegularizing(null);
+    dispatch(fetchMyRegularizations({ month }));
+    dispatch(fetchMyMonth({ month }));
+  };
+
+  const views = { days, today, timezone: settings.timezone, onSelect: select };
 
   return (
     <>
@@ -82,9 +142,16 @@ export default function MyAttendancePage() {
       <LeaveBalanceCard balance={data.leaveBalance} />
 
       {selected && (
-        <DayDetailModal day={selected} settings={settings} today={today} onRegularize={regularize} onClose={() => setSelected(null)} />
+        <DayDetailModal
+          day={selected}
+          regularization={selected.regularization}
+          settings={settings}
+          today={today}
+          onRegularize={regularize}
+          onClose={() => setSelected(null)}
+        />
       )}
-      {regularizing && <RegularizeForm day={regularizing} settings={settings} today={today} onClose={() => setRegularizing(null)} />}
+      {regularizing && <RegularizeForm day={regularizing} settings={settings} today={today} onClose={closeRegularize} />}
     </>
   );
 }

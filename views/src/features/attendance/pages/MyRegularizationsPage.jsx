@@ -54,8 +54,8 @@ export default function MyRegularizationsPage() {
       {adding && <NewRegularizationModal settings={settings.data.settings} requests={data ?? []} onClose={() => setAdding(false)} />}
       <ConfirmModal
         open={Boolean(cancelling)}
-        title="Request cancel karein"
-        message={cancelling && `${formatLeaveDate(cancelling.attDate)} · ${range(cancelling)} ki request cancel karein?`}
+        title="Cancel Regularization Request"
+        message={cancelling && `${formatLeaveDate(cancelling.attDate)} · ${range(cancelling)} · ${cancelling.reason}`}
         confirmLabel="Cancel request"
         cancelLabel="Wapas"
         loading={saving}

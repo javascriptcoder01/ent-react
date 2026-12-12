@@ -1,5 +1,5 @@
-// ================= Regularization (galat / chhoote din ka correction) =================
-// Attendance row sirf setDayStatus se; purana leave refund wahi karta hai.
+// ================= Regularization (correction for a wrong / missed day) =================
+// Attendance rows are written only through setDayStatus, which also refunds the earlier leave.
 import { ATT_SOURCE, ATT_STATUS, DAY_TYPE, PUNCH_OUT_TYPE, REQUEST_STATUS } from "../config/attendance.js";
 import { Attendance } from "../models/attendance.model.js";
 import { AttendanceHistory } from "../models/attendanceHistory.model.js";
@@ -21,7 +21,7 @@ const toUtcPunches = (attDate, requestedPunchIn, requestedPunchOut, timeZone) =>
     punchOutAt: zonedTimeToUtc(attDate, requestedPunchOut, timeZone),
 });
 
-// Requested time se din kaisa banega (punch out wale hi rules). Error nahi deta, list ke liye.
+// How the day would turn out for the requested times (same rules as punch-out). Never throws; used for lists.
 export function evaluateRequest({ attDate, requestedPunchIn, requestedPunchOut, settings }) {
     const punches = toUtcPunches(attDate, requestedPunchIn, requestedPunchOut, settings.timezone);
     const { dayType, isLate, lateMinutes, workMinutes, otMinutes } = evaluateDay({ ...punches, settings });
@@ -30,37 +30,39 @@ export function evaluateRequest({ attDate, requestedPunchIn, requestedPunchOut, 
 
 export function previewRegularization(request) {
     const preview = evaluateRequest(request);
-    if (!preview.dayType) throw fail("Requested time half day ke minimum hours se kam hai");
+    if (!preview.dayType) throw fail("The requested time is shorter than the half-day minimum.");
     return preview;
 }
 
-// Rule 1 + 2: sirf request bhejte waqt
+// Rules 1 + 2: checked only when the request is submitted
 function assertWithinTime(attDate, now, bundle) {
     const { regularizationDaysLimit: limit } = bundle.settings;
-    if (attDate > now.date) throw fail("Future date ki regularization nahi ho sakti");
+    if (attDate > now.date) throw fail("Regularization is not allowed for future dates.");
     if (attDate === now.date && now.minutesOfDay < bundle.cutoffs.autoPunchOutAt) {
-        throw fail("Aaj ki regularization office time khatam hone ke baad bhejein");
+        throw fail("You can request regularization for today only after the auto punch-out time.");
     }
-    if (daysBetween(attDate, now.date) > limit) throw fail(`Sirf pichhle ${limit} din ki regularization ho sakti hai`);
+    if (daysBetween(attDate, now.date) > limit) {
+        throw fail(`Regularization is allowed only for the last ${limit} ${Number(limit) === 1 ? "day" : "days"}.`);
+    }
 }
 
-// Transaction ke andar usi connection se padho
+// Inside a transaction, read on the same connection
 async function dayCategory(appId, attDate, bundle, t) {
     const holidayDates = t
         ? new Set(
-              (await Holiday.findAll({ where: { appId, isActive: true, holidayDate: attDate }, transaction: t })).map(
-                  (row) => row.holidayDate,
-              ),
-          )
+            (await Holiday.findAll({ where: { appId, isActive: true, holidayDate: attDate }, transaction: t })).map(
+                (row) => row.holidayDate,
+            ),
+        )
         : await getHolidayDates(appId, attDate, attDate);
     return getDayCategory(attDate, { workingDays: bundle.workingDays, holidayDates });
 }
 
-// Rule 5: us din ki maujooda row par correction ho sakta hai?
+// Rule 5: can the existing row for this day be corrected?
 async function assertRowCorrectable(row, appId, t) {
     if (!row) return;
     if (row.status === ATT_STATUS.PRESENT) {
-        if (row.dayType === DAY_TYPE.FULL) throw fail("Is din aap pehle se Full Day present hain", "ALREADY_PRESENT");
+        if (row.dayType === DAY_TYPE.FULL) throw fail("You are already marked present for the full day on this date.", "ALREADY_PRESENT");
         return;
     }
     if (row.status === ATT_STATUS.ABSENT) return;
@@ -68,17 +70,19 @@ async function assertRowCorrectable(row, appId, t) {
     if (row.status === ATT_STATUS.LEAVE && row.leaveRequestId) {
         const request = await LeaveRequest.findOne({ where: { id: row.leaveRequestId, appId }, transaction: t });
         if (request?.status === REQUEST_STATUS.APPROVED) {
-            throw fail("Is din approved leave hai — pehle leave cancel karein", "APPROVED_LEAVE");
+            throw fail("This date has approved leave. Please cancel the leave first.", "APPROVED_LEAVE");
         }
-        if (request?.status === REQUEST_STATUS.AUTO) return; // system ne lagayi thi
+        if (request?.status === REQUEST_STATUS.AUTO) return; // applied by the system
     }
-    // bina request wali leave / holiday: admin ne lagayi ho to wahi badlega
-    if (row.source === ATT_SOURCE.ADMIN) throw fail("Is din ka status admin ne set kiya hai, admin se baat karein", "ADMIN_SET");
+    // Leave / holiday without a request: if an admin set it, only an admin can change it
+    if (row.source === ATT_SOURCE.ADMIN) {
+        throw fail("The status for this date was set by an administrator. Please contact your administrator.", "ADMIN_SET");
+    }
 }
 
 /**
- * Rules check karo. requestedPunchIn/Out do to preview bhi milta hai.
- * forApproval = true: time limit (rule 1, 2) aur duplicate check nahi.
+ * Check the rules. When requestedPunchIn/Out are given, a preview is returned as well.
+ * forApproval = true: skips the time limit (rules 1, 2) and the duplicate check.
  */
 export async function checkRegularizationAllowed({
     appId,
@@ -95,11 +99,11 @@ export async function checkRegularizationAllowed({
     const now = getZonedParts(new Date(), settings.timezone);
     if (!forApproval) assertWithinTime(attDate, now, bundle);
     await assertMonthOpen({ appId, attDate, bundle, t });
-    if (employee?.doj && attDate < employee.doj) throw fail("Joining date se pehle ki date");
+    if (employee?.doj && attDate < employee.doj) throw fail("This date is before the date of joining.");
 
     const category = await dayCategory(appId, attDate, bundle, t);
     if (category !== "WORKING" && !settings.allowPunchOnOffDays) {
-        throw fail("Is din working day nahi tha", "NOT_WORKING_DAY");
+        throw fail("This date was not a working day.", "NOT_WORKING_DAY");
     }
 
     const existingRow = await Attendance.findOne({
@@ -114,22 +118,22 @@ export async function checkRegularizationAllowed({
             where: { appId, empId, attDate, status: REQUEST_STATUS.PENDING },
             transaction: t,
         });
-        if (pending) throw fail("Is date ki request pehle se pending hai", "REQUEST_EXISTS", 409);
+        if (pending) throw fail("A regularization request for this date is already pending.", "REQUEST_EXISTS", 409);
     }
 
     let preview = null;
     if (requestedPunchIn && requestedPunchOut) {
-        if (attDate === now.date && requestedPunchOut > now.time) throw fail("Punch out time abhi aaya nahi hai");
+        if (attDate === now.date && requestedPunchOut > now.time) throw fail("The requested punch-out time has not been reached yet.");
         preview = previewRegularization({ attDate, requestedPunchIn, requestedPunchOut, settings });
-        // chhutti wale din half day se leave / LOP lag jaati, isliye sirf full day
+        // On an off day, a half day would trigger leave / LOP, so only a full day is allowed
         if (category !== "WORKING" && preview.dayType !== DAY_TYPE.FULL) {
-            throw fail("Chhutti wale din sirf Full Day ki regularization ho sakti hai");
+            throw fail("On a holiday or week off, only full-day regularization is allowed.");
         }
     }
     return { existingRow, preview };
 }
 
-// Purane punch times us history row ke meta mein jo setDayStatus ne abhi likhi
+// Store the previous punch times in the meta of the history row that setDayStatus just wrote
 async function addPreviousPunches(attendanceId, previous, t) {
     const entry = await AttendanceHistory.findOne({ where: { attendanceId }, order: [["id", "DESC"]], transaction: t });
     await entry.update({ meta: { ...entry.meta, ...previous } }, { transaction: t });
@@ -139,7 +143,7 @@ export async function approveRegularization({ reg, approverId, remark, bundle, t
     const { appId, empId, attDate, requestedPunchIn, requestedPunchOut } = reg;
     const employee = await Employee.findOne({ where: { id: empId, app_id: appId }, attributes: ["doj"], transaction: t });
 
-    // request ke baad din badal gaya ho sakta hai, isliye dobara check
+    // The day may have changed since the request was submitted, so check again
     const { existingRow, preview } = await checkRegularizationAllowed({
         appId, empId, attDate, bundle, employee, t, requestedPunchIn, requestedPunchOut, forApproval: true,
     });
@@ -147,6 +151,10 @@ export async function approveRegularization({ reg, approverId, remark, bundle, t
         previousPunchInAt: existingRow?.punchInAt ?? null,
         previousPunchOutAt: existingRow?.punchOutAt ?? null,
     };
+
+    // Remarks shown on the day: the employee's reason and the admin's remark
+    const adminRemark = remark?.trim();
+    const remarks = `Employee: ${reg.reason}${adminRemark ? ` | Admin: ${adminRemark}` : ""}`.slice(0, 500);
 
     const record = await setDayStatus({
         appId,
@@ -162,7 +170,7 @@ export async function approveRegularization({ reg, approverId, remark, bundle, t
             source: ATT_SOURCE.REGULARIZATION,
             balanceMode: preview.dayType === DAY_TYPE.HALF ? "AUTO_HALF_REMAINDER" : "NONE",
             ...toUtcPunches(attDate, requestedPunchIn, requestedPunchOut, bundle.settings.timezone),
-            // punch in ka GPS rehne do; punch out ab manual hai, uska GPS hatao
+            // Keep the punch-in GPS; punch-out is now manual, so clear its GPS
             punchOutLat: null,
             punchOutLng: null,
             punchOutDistanceM: null,
@@ -173,7 +181,7 @@ export async function approveRegularization({ reg, approverId, remark, bundle, t
             isLate: preview.isLate,
             lateMinutes: preview.lateMinutes,
             markedBy: approverId,
-            remarks: `Regularization #${reg.id}`,
+            remarks,
         },
     });
 

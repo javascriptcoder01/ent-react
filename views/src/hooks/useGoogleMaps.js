@@ -1,8 +1,8 @@
 // useGoogleMaps.js — Google Maps JS API ek hi baar load hoti hai (script tag)
 import { useEffect, useState } from "react";
 
-const MISSING_KEY = "Google Maps API key set nahi hai (VITE_GOOGLE_MAPS_API_KEY)";
-const LOAD_FAILED = "Google Maps load nahi ho paya, internet / API key check karein";
+const MISSING_KEY = "Set google maps API key (VITE_GOOGLE_MAPS_API_KEY)";
+const LOAD_FAILED = "Check API Key or network connection. to load Google Maps API";
 
 let loadPromise = null;
 

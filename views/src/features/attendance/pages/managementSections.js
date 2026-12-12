@@ -1,4 +1,4 @@
-// Attendance Management ke sections; permissions mein se koi ek ho to section khulta hai
+// Attendance Management Sections - Defines the sections available in the attendance management interface
 import { ATT_PERMISSIONS as P, SETTINGS_PERMISSIONS } from "../attendance.constants";
 import LeaveBalancesSection from "../components/leave/LeaveBalancesSection";
 import HolidaysTab from "../components/settings/HolidaysTab";

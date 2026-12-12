@@ -1,4 +1,4 @@
-// attendanceTime.js — pure helpers (sirf Intl). "YYYY-MM-DD" strings par UTC math.
+// attendanceTime.js — pure helpers (Intl only). UTC math on "YYYY-MM-DD" strings.
 import { DEFAULT_TIMEZONE } from "@/features/attendance/attendance.constants";
 
 const MINUTES_PER_DAY = 1440;
@@ -25,7 +25,7 @@ export function formatTime12(time) {
   return `${h % 12 || 12}:${pad(minutes % 60)} ${h < 12 ? "AM" : "PM"}`;
 }
 
-// ISO instant -> us timezone ke date/time tukde; galat input par null
+// ISO instant -> date/time parts in the given timezone; null for invalid input
 function zonedParts(iso, timeZone) {
   const date = new Date(iso ?? NaN);
   if (Number.isNaN(date.getTime())) return null;
@@ -61,7 +61,7 @@ export function minutesToDuration(minutes) {
   return h ? `${h}h ${total % 60}m` : `${total}m`;
 }
 
-// Backend computeCutoffs jaisa hi formula (settings screen ke live preview ke liye)
+// Same formula as the backend computeCutoffs (for the live preview on the settings screen)
 export function computeCutoffs(settings) {
   const officeStart = timeToMinutes(settings?.officeStartTime);
   const officeEnd = timeToMinutes(settings?.officeEndTime);
@@ -108,7 +108,7 @@ export function shiftMonth(month, step) {
   return date.toISOString().slice(0, 7);
 }
 
-// weeks x 7 cells: "YYYY-MM-DD" ya null. weekStartsOn: 0 = Sunday, 1 = Monday
+// weeks x 7 cells: "YYYY-MM-DD" or null. weekStartsOn: 0 = Sunday, 1 = Monday
 export function buildCalendarGrid(month, weekStartsOn = 1) {
   const first = monthStart(month);
   const total = daysInMonth(first.getUTCFullYear(), first.getUTCMonth() + 1);
@@ -120,8 +120,8 @@ export function buildCalendarGrid(month, weekStartsOn = 1) {
   return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
 }
 
-// ---------- Punch / regularization (UI hint; faisla server ka) ----------
-// din bhar ka type: punch in aur punch out "HH:mm" se (backend evaluateDay jaisa)
+// ---------- Punch / regularization (UI hint only; the server decides) ----------
+// Day type from punch in and punch out "HH:mm" (same as backend evaluateDay)
 export function previewDay(punchIn, punchOut, settings) {
   const start = timeToMinutes(punchIn);
   const end = timeToMinutes(punchOut);
@@ -129,61 +129,66 @@ export function previewDay(punchIn, punchOut, settings) {
   if (start === null || end === null || end <= start || !cutoffs) return null;
 
   const workMinutes = end - start;
-  let dayType = null; // null = half day se bhi kam
+  let dayType = null; // null = less than the half-day minimum
   if (workMinutes >= Number(settings.fullDayMinMinutes) && start <= cutoffs.halfDayAfter) dayType = "FULL";
   else if (workMinutes >= Number(settings.halfDayMinMinutes)) dayType = "HALF";
   return { workMinutes, dayType };
 }
 
-// day = month view ka ek din. Return { ok, reason }
+// day = one day of the month view. Returns { ok, reason }
 export function canRegularize(day, settings, today, nowTime = toLocalTime(new Date(), settings.timezone)) {
   const no = (reason) => ({ ok: false, reason });
-  if (day.state === "BEFORE_JOINING") return no("Joining date se pehle ki date");
-  if (day.attDate > today) return no("Yeh date abhi aayi nahi hai");
+  if (day.state === "BEFORE_JOINING") return no("This date is before your date of joining.");
+  if (day.attDate > today) return no("Regularization is not allowed for future dates.");
 
   if (day.attDate === today) {
     const cutoffs = computeCutoffs(settings);
     if (cutoffs && timeToMinutes(nowTime) < cutoffs.autoPunchOutAt) {
-      return no(`Aaj ki request ${formatTime12(cutoffs.display.autoPunchOutAt)} ke baad bhej sakte hain`);
+      return no(`You can request regularization for today after ${formatTime12(cutoffs.display.autoPunchOutAt)}.`);
     }
   }
 
   const age = (Date.parse(today) - Date.parse(day.attDate)) / 86400000;
   const limit = Number(settings.regularizationDaysLimit);
-  if (age > limit) return no(`${limit} din se purani date`);
-  if (day.calendar !== "WORKING" && !settings.allowPunchOnOffDays) return no("Yeh working day nahi tha");
+  if (age > limit) return no(`Regularization is allowed only for the last ${limit} ${limit === 1 ? "day" : "days"}.`);
+  if (day.calendar !== "WORKING" && !settings.allowPunchOnOffDays) return no("This is not a working day.");
 
   if (!day.status || day.status === "ABSENT") return { ok: true, reason: "" };
-  if (day.status === "LEAVE") return day.source === "SYSTEM" ? { ok: true, reason: "" } : no("Is din leave hai — pehle leave cancel karein");
-  if (day.status === "PRESENT") return day.dayType === "HALF" ? { ok: true, reason: "" } : no("Is din aap Full Day present hain");
-  return no("Is status par regularization nahi hoti");
+  if (day.status === "LEAVE") {
+    return day.source === "SYSTEM" ? { ok: true, reason: "" } : no("This day has approved leave. Please cancel the leave first.");
+  }
+  if (day.status === "PRESENT") return day.dayType === "HALF" ? { ok: true, reason: "" } : no("You are already marked present for the full day.");
+  return no("Regularization is not allowed for this day.");
 }
 
-// ---------- Leave (UI preview; ginti server dobara karta hai) ----------
+// ---------- Leave (UI preview only; the server counts again) ----------
 const formatUtc = (date, options) => new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 
 // "Mon, 14 Dec 2026"
 export const formatLeaveDate = (date) => (date ? formatUtc(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "");
 // "14 Dec"
 export const formatShortDate = (date) => (date ? formatUtc(date, { day: "numeric", month: "short" }) : "");
-// 1.5 -> "1.5 din"
-export const formatDays = (days) => `${Number(days)} din`;
+// 1 -> "1 day", 0.5 -> "0.5 day", 1.5 -> "1.5 days"
+export const formatDays = (days) => {
+  const n = Number(days) || 0;
+  return `${n} ${Math.abs(n) > 1 ? "days" : "day"}`;
+};
 
-// holidayDates: Set ya Map (Map ho to naam bhi milta hai)
+// holidayDates: Set or Map (a Map also provides the holiday name)
 export function getDayCategory(dateStr, { workingDays = [], holidayDates = new Set() } = {}) {
   if (holidayDates.has(dateStr)) return "HOLIDAY";
 
   const date = new Date(`${dateStr}T00:00:00Z`);
   const rule = workingDays.find((day) => Number(day.dayOfWeek) === date.getUTCDay());
-  // rule na ho to backend default: Sunday off
+  // No rule: backend default, Sunday off
   if (rule ? !rule.isWorking : date.getUTCDay() === 0) return "WEEK_OFF";
 
-  // weekRule "2,4" = mahine ka 2nd aur 4th occurrence off
+  // weekRule "2,4" = 2nd and 4th occurrence in the month are off
   const nth = Math.ceil(date.getUTCDate() / 7);
   return String(rule?.weekRule ?? "").split(",").map(Number).includes(nth) ? "WEEK_OFF" : "WORKING";
 }
 
-// sandwich rule off: sirf working din ginte hain; HALF = 0.5 (ek hi date)
+// Sandwich rule off: only working days are counted; HALF = 0.5 (single date only)
 export function countLeaveDaysClient({ fromDate, toDate, dayType, workingDays, holidayDates = new Set() }) {
   const result = { days: 0, countedDates: [], skipped: [] };
   const start = Date.parse(`${fromDate}T00:00:00Z`);

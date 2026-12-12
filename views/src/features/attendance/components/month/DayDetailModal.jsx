@@ -46,9 +46,9 @@ export default function DayDetailModal({ day, settings, today, onRegularize, act
       {onRegularize && (
         <div className="mt-4">
           {ok ? (
-            <Button icon="bx-edit" onClick={() => onRegularize(day)}>Regularization bhejein</Button>
+            <Button icon="bx-edit" onClick={() => onRegularize(day)}>Send Regularization Request</Button>
           ) : (
-            <p className="text-xs">Regularization nahi: {reason}</p>
+            <p className="text-xs">No Regularization: {reason}</p>
           )}
         </div>
       )}

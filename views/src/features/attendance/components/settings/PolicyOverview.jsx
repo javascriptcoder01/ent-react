@@ -1,4 +1,4 @@
-// Read-only policy (print karke employees ko de sakte hain) + setup checklist
+// Read-only policy (can be printed and shared with employees) + setup checklist
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import Button from "@/components/common/Button";
@@ -17,7 +17,7 @@ import { summarizeWorkingDays } from "./workingDaysSummary";
 // 480 -> "8h", 270 -> "4h 30m"
 const hours = (minutes) => `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ""}`;
 
-// backend jaisa order: pehle settings ka deduct order, phir baaki (priority se)
+// Same order as the backend: the settings deduction order first, then the rest (by priority)
 function autoDeductCodes(types, order = []) {
   const rank = (type) => (order.includes(type.code) ? order.indexOf(type.code) : order.length);
   return types
@@ -32,23 +32,26 @@ function policyLines({ settings, workingDays, offices, leaveTypes }, holidayCoun
 
   if (cutoffs) {
     const { officeStart, officeEnd, onTimeUntil, lateFrom, halfDayAfter, autoPunchOutAt } = cutoffs.display;
-    lines.push(["bx-time", `Office timing ${formatTime12(officeStart)} – ${formatTime12(officeEnd)} (${settings.timezone})`]);
+    lines.push(["bx-time", `Office hours: ${formatTime12(officeStart)} – ${formatTime12(officeEnd)} (${settings.timezone})`]);
     lines.push(["bx-calendar-week", `Working days: ${summarizeWorkingDays(workingDays)}`]);
-    const late = cutoffs.halfDayAfter > cutoffs.lateAfter ? `${formatTime12(lateFrom)} – ${formatTime12(halfDayAfter)} late, ` : "";
-    lines.push(["bx-alarm-exclamation", `${formatTime12(onTimeUntil)} tak on time, ${late}${formatTime12(halfDayAfter)} ke baad half day`]);
-    lines.push(["bx-hourglass", `Full day ${hours(settings.fullDayMinMinutes)}, half day ${hours(settings.halfDayMinMinutes)}`]);
-    lines.push(["bx-log-out", settings.autoPunchOut ? `${formatTime12(autoPunchOutAt)} pe auto punch-out` : "Auto punch-out: Off"]);
-    lines.push(["bx-stopwatch", settings.otEnabled ? `OT: ${formatTime12(minutesToTime(cutoffs.otAfter))} ke baad ginti hai` : "OT: Off"]);
+    const late = cutoffs.halfDayAfter > cutoffs.lateAfter ? `late from ${formatTime12(lateFrom)} to ${formatTime12(halfDayAfter)}; ` : "";
+    lines.push(["bx-alarm-exclamation", `On time until ${formatTime12(onTimeUntil)}; ${late}half day after ${formatTime12(halfDayAfter)}.`]);
+    lines.push(["bx-hourglass", `Minimum hours: full day ${hours(settings.fullDayMinMinutes)}, half day ${hours(settings.halfDayMinMinutes)}.`]);
+    lines.push(["bx-log-out", settings.autoPunchOut ? `Auto punch-out at ${formatTime12(autoPunchOutAt)}.` : "Auto punch-out: Off"]);
+    lines.push(["bx-stopwatch", settings.otEnabled ? `Overtime is counted after ${formatTime12(minutesToTime(cutoffs.otAfter))}.` : "Overtime: Off"]);
   }
 
   const codes = autoDeductCodes(leaveTypes, settings.leaveDeductOrder);
   lines.push([
     "bx-calendar-x",
-    codes.length ? `Punch-in na karne par leave balance (${codes.join(" → ")}) se katega, balance 0 to Absent` : "Punch-in na karne par Absent",
+    codes.length
+      ? `If an employee does not punch in, one day is deducted from the leave balance (${codes.join(" → ")}); if no balance is left, the day is marked Absent.`
+      : "If an employee does not punch in, the day is marked Absent.",
   ]);
-  if (settings.halfDayRemainderFromBalance) lines.push(["bx-adjust", "Half day ka baaki aadha din leave balance se katega"]);
-  if (settings.allowPunchOnOffDays) lines.push(["bx-calendar-plus", "Holiday / week off par bhi punch kar sakte hain"]);
-  lines.push(["bx-revision", `Regularization ${settings.regularizationDaysLimit} din tak`]);
+  if (settings.halfDayRemainderFromBalance) lines.push(["bx-adjust", "On a half day, the remaining half day is deducted from the leave balance."]);
+  if (settings.allowPunchOnOffDays) lines.push(["bx-calendar-plus", "Punch-in is allowed on holidays and week offs."]);
+  const limit = Number(settings.regularizationDaysLimit);
+  lines.push(["bx-revision", `Regularization requests can be submitted for up to ${limit} ${limit === 1 ? "day" : "days"}.`]);
   lines.push(["bx-gift", `Holidays this year: ${holidayCount ?? "…"}`]);
 
   const radius = offices.map((office) => `${office.radiusMeters} m`).join(", ");
@@ -56,13 +59,13 @@ function policyLines({ settings, workingDays, offices, leaveTypes }, holidayCoun
   return lines;
 }
 
-function CheckItem({ done, label, to, action = "Set karein" }) {
+function CheckItem({ done, label, to, action = "Set up" }) {
   const icon = { true: "bxs-check-circle text-success", false: "bx-circle", undefined: "bx-info-circle" }[done];
   return (
     <li className="flex flex-wrap items-center gap-2 py-2">
       <i className={`bx ${icon} text-xl`} aria-hidden="true" />
       <span className="flex-1 text-heading">
-        {done !== undefined && <span className="sr-only">{done ? "Ho gaya: " : "Baaki: "}</span>}
+        {done !== undefined && <span className="sr-only">{done ? "Done: " : "Pending: "}</span>}
         {label}
       </span>
       {to && <Link className="font-medium text-primary underline" to={`${ATTENDANCE_MANAGEMENT_PATH}/${to}`}>{action}</Link>}
@@ -140,18 +143,18 @@ export default function PolicyOverview() {
       <Card title="Setup checklist" className="print:hidden">
         <LoadError keys={["permissions"]} className="mb-3" />
         <ul className="divide-y divide-border">
-          <CheckItem done={bundle.offices.length > 0} label="Office location add hui" to={link(P.OFFICE_LOCATION_MANAGE, "office-locations")} />
-          <CheckItem done={holidayCount > 0} label={`${year} ke holidays add hue`} to={link(P.HOLIDAY_MANAGE, "holidays")} />
-          {/* "reviewed" ka koi record nahi hota, isliye bina tick */}
-          <CheckItem label="Leave types ek baar check karein" to={link(P.LEAVE_MANAGE_TYPES, "leave-policy")} action="Check karein" />
+          <CheckItem done={bundle.offices.length > 0} label="Office location added" to={link(P.OFFICE_LOCATION_MANAGE, "office-locations")} />
+          <CheckItem done={holidayCount > 0} label={`Holidays added for ${year}`} to={link(P.HOLIDAY_MANAGE, "holidays")} />
+          {/* There is no "reviewed" record, so this item has no tick */}
+          <CheckItem label="Review the leave types once" to={link(P.LEAVE_MANAGE_TYPES, "leave-policy")} action="Review" />
           {mayManageAccess && (
             <CheckItem
               done={withMenu > 0}
-              label={`Employees ko Attendance menu diya${employees ? ` (${withMenu} / ${employees.length})` : ""}`}
+              label={`Attendance menu given to employees${employees ? ` (${withMenu} / ${employees.length})` : ""}`}
               to="employee-access"
             />
           )}
-          <CheckItem label="Optional — Leave Balances me opening balance dein" to={link(P.LEAVE_APPROVE, "leave-balances")} action="Kholein" />
+          <CheckItem label="Optional — Add opening balances in Leave Balances" to={link(P.LEAVE_APPROVE, "leave-balances")} action="Open" />
         </ul>
       </Card>
     </div>

@@ -30,7 +30,7 @@ export default function MyLeavesPage() {
   if (!settings.data || !types.data || !balance.data) return <PageState keys={["settings", "leaveTypes", "myBalance"]} />;
 
   const timezone = settings.data.settings.timezone;
-  // sirf active types (balance mein purani band types bhi aa sakti hain)
+  // Active types only (the balance may also include old, deactivated types)
   const active = new Set(types.data.filter((type) => type.isActive !== false).map((type) => type.id));
   const balances = balance.data.balances.filter((row) => active.has(row.leaveTypeId));
 
@@ -41,7 +41,7 @@ export default function MyLeavesPage() {
         {balances.length ? (
           <LeaveBalanceCards balances={balances} onApply={(leaveTypeId) => setApplying({ leaveTypeId })} />
         ) : (
-          <EmptyState icon="bx-calendar-minus" message="Abhi koi leave type nahi hai, admin se baat karein" />
+          <EmptyState icon="bx-calendar-minus" message="No leave types are available yet. Please contact your administrator." />
         )}
       </Card>
       <MyLeaveRequests today={todayInTz(timezone)} timezone={timezone} />

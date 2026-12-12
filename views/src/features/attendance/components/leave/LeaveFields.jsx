@@ -1,4 +1,4 @@
-// Apply aur admin add dono ke common fields: dates, half day, preview, reason
+// Fields shared by Apply Leave and Admin Add Leave: dates, half day, preview, reason
 import Input, { Textarea } from "@/components/common/Input";
 import LeaveDaysPreview from "./LeaveDaysPreview";
 
@@ -7,9 +7,9 @@ export default function LeaveFields({ values, errors, onChange, count, type, ava
 
   const set = (changes) => {
     const next = { ...values, ...changes };
-    // from badla aur to khali / pehle ka hai to to = from
+    // When "From" changes and "To" is empty or earlier, set "To" = "From"
     if (changes.fromDate && (!next.toDate || next.toDate < next.fromDate)) next.toDate = next.fromDate;
-    if (next.fromDate !== next.toDate) next.dayType = "FULL"; // half day sirf ek din ka
+    if (next.fromDate !== next.toDate) next.dayType = "FULL"; // half day is allowed for a single date only
     onChange(next);
   };
 
@@ -30,7 +30,7 @@ export default function LeaveFields({ values, errors, onChange, count, type, ava
             disabled={!singleDay}
             onChange={(e) => set({ dayType: e.target.checked ? "HALF" : "FULL" })}
           />
-          Half day <span className="text-xs">(sirf ek date par)</span>
+          Half day <span className="text-xs">(single date only)</span>
         </label>
         {errors.dayType && <p className="mt-1 text-xs text-danger">{errors.dayType}</p>}
       </div>

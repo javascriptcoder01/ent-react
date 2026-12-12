@@ -75,7 +75,7 @@ export default function RegularizationApprovalsPage() {
     { key: "attDate", header: "Date", render: (r) => nowrap(formatLeaveDate(r.attDate)) },
     {
       key: "current",
-      header: "Abhi",
+      header: "Now",
       render: (r) =>
         r.attendance ? (
           <div className="whitespace-nowrap">
@@ -83,13 +83,13 @@ export default function RegularizationApprovalsPage() {
             <p className="text-xs">{SOURCE_LABELS[r.attendance.source]}</p>
           </div>
         ) : (
-          <span className="text-xs whitespace-nowrap">Koi record nahi</span>
+          <span className="text-xs whitespace-nowrap">No Record</span>
         ),
     },
-    { key: "times", header: "Maanga", render: (r) => nowrap(`${formatTime12(r.requestedPunchIn)} – ${formatTime12(r.requestedPunchOut)}`) },
+    { key: "times", header: "Requested", render: (r) => nowrap(`${formatTime12(r.requestedPunchIn)} – ${formatTime12(r.requestedPunchOut)}`) },
     {
       key: "preview",
-      header: "Banega",
+      header: "Preview",
       render: (r) =>
         nowrap(
           <>

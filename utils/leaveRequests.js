@@ -1,5 +1,5 @@
 // ================= Leave request logic =================
-// Balance sirf leaveLedger se, attendance rows sirf setDayStatus / clearDay se.
+// Balance changes go only through leaveLedger; attendance rows only through setDayStatus / clearDay.
 import { Op, fn, col } from "sequelize";
 import { ATT_PERMISSIONS, ATT_SOURCE, ATT_STATUS, DAY_TYPE, REQUEST_STATUS } from "../config/attendance.js";
 import { Attendance } from "../models/attendance.model.js";
@@ -16,7 +16,7 @@ import { assertMonthOpen } from "./monthLock.js";
 
 const { PENDING, APPROVED, CANCELLED } = REQUEST_STATUS;
 
-// Transaction ke andar usi connection se padho, warna pool atak sakta hai
+// Inside a transaction, read on the same connection, otherwise the pool can get stuck
 async function holidayDatesFor(appId, fromDate, toDate, t) {
     if (!t) return getHolidayDates(appId, fromDate, toDate);
     const rows = await Holiday.findAll({
@@ -27,14 +27,14 @@ async function holidayDatesFor(appId, fromDate, toDate, t) {
     return new Set(rows.map((row) => row.holidayDate));
 }
 
-// Sirf working days; joining se pehle ke din nahi
+// Working days only; days before the date of joining are excluded
 export async function leaveDatesFor({ appId, fromDate, toDate, dayType = DAY_TYPE.FULL, bundle, employee, t }) {
     const holidayDates = await holidayDatesFor(appId, fromDate, toDate, t);
     const counted = countLeaveDays({ fromDate, toDate, dayType, workingDays: bundle.workingDays, holidayDates });
     const dates = counted.dates.filter((date) => !employee?.doj || date >= employee.doj);
     const perDay = dayType === DAY_TYPE.HALF ? 0.5 : 1;
 
-    if (!dates.length) throw new AttendanceError(400, "In dates me koi working day nahi hai", "NO_WORKING_DAYS");
+    if (!dates.length) throw new AttendanceError(400, "There are no working days in the selected dates.", "NO_WORKING_DAYS");
     return { dates, perDay, days: dates.length * perDay };
 }
 
@@ -50,7 +50,7 @@ export function findOverlap({ appId, empId, fromDate, toDate, excludeId, t }) {
     return LeaveRequest.findOne({ where, transaction: t });
 }
 
-// Pending requests ke din: Map<"empId:leaveTypeId", days>
+// Days in pending requests: Map<"empId:leaveTypeId", days>
 export async function pendingTotals({ appId, empIds, excludeId, t }) {
     const where = { appId, empId: empIds, status: PENDING };
     if (excludeId) where.id = { [Op.ne]: excludeId };
@@ -69,14 +69,14 @@ export async function reservedPending({ appId, empId, leaveTypeId, excludeId, t 
     return totals.get(`${empId}:${Number(leaveTypeId)}`) ?? 0;
 }
 
-// Approve aur admin add dono. Balance kam ho to poora transaction rollback.
+// Used by both approve and admin add. If the balance is insufficient, the whole transaction rolls back.
 export async function approveLeaveRequest({ request, approverId, remark, bundle, t }) {
     const { appId, empId } = request;
     const type = await LeaveType.findOne({ where: { id: request.leaveTypeId, appId }, transaction: t });
-    if (!type?.isActive) throw new AttendanceError(400, "Ye leave type ab active nahi hai", "VALIDATION_ERROR");
+    if (!type?.isActive) throw new AttendanceError(400, "This leave type is no longer active.", "VALIDATION_ERROR");
     const employee = await Employee.findOne({ where: { id: empId, app_id: appId }, attributes: ["doj"], transaction: t });
 
-    // holidays apply ke baad badal sakti hain, isliye dobara gino
+    // Holidays may have changed after the request was applied, so count again
     const { dates, perDay } = await leaveDatesFor({
         appId,
         fromDate: request.fromDate,
@@ -96,7 +96,7 @@ export async function approveLeaveRequest({ request, approverId, remark, bundle,
     for (const attDate of dates) {
         const row = await Attendance.findOne({ where: { appId, empId, attDate }, transaction: t, lock: t.LOCK.UPDATE });
         if (row?.punchInAt) {
-            skippedDates.push(attDate); // us din kaam kiya tha
+            skippedDates.push(attDate); // the employee worked on this day
             continue;
         }
         const saved = await setDayStatus({
@@ -137,15 +137,15 @@ export async function approveLeaveRequest({ request, approverId, remark, bundle,
     return { request, skippedDates };
 }
 
-// Aaj / pichhla din jahan employee ne kaam kiya tha: normal punch rules dobara
+// Today / a past day on which the employee worked: apply the normal punch rules again
 function workedDayTarget(row, settings) {
-    const source = ATT_SOURCE.GEO; // ADMIN rakhte to aaj ka punch out evaluate nahi hota
+    const source = ATT_SOURCE.GEO; // with ADMIN, today's punch-out would not be evaluated
     const punch = { punchInAt: row.punchInAt, settings };
     const dayType = row.punchOutAt
         ? evaluateDay({ ...punch, punchOutAt: row.punchOutAt }).dayType
         : evaluatePunchIn(row.punchInAt, settings).isHalfDayByTime
-          ? DAY_TYPE.HALF
-          : DAY_TYPE.FULL;
+            ? DAY_TYPE.HALF
+            : DAY_TYPE.FULL;
 
     if (!dayType) return { source, status: ATT_STATUS.ABSENT, balanceMode: "AUTO_FULL_DAY" };
     const balanceMode = dayType === DAY_TYPE.HALF && row.punchOutAt ? "AUTO_HALF_REMAINDER" : "NONE";
@@ -156,7 +156,7 @@ function workedDayTarget(row, settings) {
 export async function cancelApprovedRequest({ request, actor, bundle, t }) {
     const { appId, empId } = request;
     const today = todayInTz(bundle.settings.timezone);
-    // sirf wahi din jo abhi bhi is request se jude hain (admin ne badle hue din nahi chhedte)
+    // Only the days still linked to this request (days changed by an admin are not touched)
     const rows = await Attendance.findAll({
         where: { appId, empId, leaveRequestId: request.id },
         order: [["attDate", "ASC"]],
@@ -167,14 +167,14 @@ export async function cancelApprovedRequest({ request, actor, bundle, t }) {
     const mayChangePast = actor.isAdmin || actor.has(ATT_PERMISSIONS.LEAVE_APPROVE);
     const datesStarted = rows.some((row) => row.attDate <= today);
     if (datesStarted && !mayChangePast) {
-        throw new AttendanceError(400, "Pichhli / aaj ki date wali leave sirf admin cancel kar sakta hai", "PAST_LEAVE");
+        throw new AttendanceError(400, "Leave that includes today or a past date can only be cancelled by an administrator.", "PAST_LEAVE");
     }
 
     for (const { attDate } of rows) {
         if (attDate <= today) await assertMonthOpen({ appId, attDate, bundle, t });
     }
 
-    // pehle status, taaki setDayStatus half leave ko "approved" na samjhe
+    // Update the status first, so setDayStatus does not treat the half-day leave as "approved"
     await request.update({ status: CANCELLED }, { transaction: t });
 
     const base = { appId, empId, bundle, t, changedBy: actor.empId, reason: "Leave cancelled" };

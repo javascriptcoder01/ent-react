@@ -1,5 +1,5 @@
-// ================= Attendance module controllers (saare batches isi file mein) =================
-// appId / empId hamesha req.attendanceAccess se; body wale par bharosa nahi.
+// ================= Attendance module controllers (all batches live in this file) =================
+// appId / empId always come from req.attendanceAccess; never trust values from the request body.
 import { Op } from "sequelize";
 import { sequelize } from "../db.js";
 import {
@@ -88,11 +88,11 @@ import {
 const notFound = (what) => new AttendanceError(404, `${what} not found`, "NOT_FOUND");
 const invalid = (message) => new AttendanceError(400, message, "VALIDATION_ERROR");
 
-// Sirf allowed aur bheje gaye fields
+// Only allowed fields that were actually sent
 const pick = (source, keys) =>
     Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]));
 
-// Row sirf tab milegi jab isi app ki ho
+// Returns the row only if it belongs to this app
 async function findOwned(Model, id, appId, what, transaction) {
     const row = await Model.findOne({
         where: { id: Number(id), appId },
@@ -122,7 +122,7 @@ export const getSettings = asyncHandler(async (req, res) => {
     sendSuccess(res, await settingsPayload(req.attendanceAccess));
 });
 
-// Current + body, sahi types ke saath ("15" -> 15)
+// Current values + body, with correct types ("15" -> 15)
 function mergeSettings(current, body) {
     const merged = {};
     for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
@@ -188,7 +188,7 @@ export const createOfficeLocation = asyncHandler(async (req, res) => {
     const { appId, empId } = req.attendanceAccess;
     const row = await OfficeLocation.create({ ...officeData(req.body), appId, updatedBy: empId });
     invalidateSettingsCache(appId);
-    await row.reload(); // DB ke rounded lat/lng
+    await row.reload(); // lat/lng as rounded by the DB
     sendSuccess(res, toPlain(row), "Office location added", 201);
 });
 
@@ -216,14 +216,14 @@ export const deleteOfficeLocation = asyncHandler(async (req, res) => {
     sendSuccess(
         res,
         { id: Number(req.params.id), softDeleted },
-        softDeleted ? "Is location par attendance hai, isliye delete ki jagah inactive kar di" : "Office location deleted",
+        softDeleted ? "This location has attendance records, so it was deactivated instead of deleted." : "Office location deleted",
     );
 });
 
 // ===== HOLIDAYS =====
 const HOLIDAY_FIELDS = ["holidayDate", "name", "type", "isActive"];
-const DUPLICATE_HOLIDAY = "Is date pe pehle se holiday hai";
-const PAST_DATE_NOTE = "Pichhli date ki attendance apne aap recalculate nahi hogi; zaroorat ho to admin mark karein";
+const DUPLICATE_HOLIDAY = "A holiday already exists on this date.";
+const PAST_DATE_NOTE = "Attendance for past dates is not recalculated automatically. Please mark it manually if needed.";
 
 const holidayData = (body) => ({ ...pick(body, HOLIDAY_FIELDS), name: body.name.trim() });
 
@@ -232,7 +232,7 @@ async function appToday(appId) {
     return todayInTz(settings.timezone);
 }
 
-// dates = jin dates par asar pada
+// dates = the dates affected by this change
 async function sendHoliday(res, appId, data, dates, message, status = 200) {
     const today = await appToday(appId);
     const affectsPastDate = dates.some((date) => date < today);
@@ -280,21 +280,21 @@ const LEAVE_TYPE_FIELDS = [
     "code", "name", "yearlyQuota", "monthlyCredit", "isPaid", "autoDeduct",
     "carryForward", "carryForwardToTypeId", "maxCarryForward", "deductPriority", "isActive",
 ];
-const DUPLICATE_CODE = "Is code ki leave type pehle se hai";
+const DUPLICATE_CODE = "A leave type with this code already exists.";
 
 export const listLeaveTypes = asyncHandler(async (req, res) => {
     const { appId, has } = req.attendanceAccess;
     const { leaveTypes } = await getSettingsBundle(appId);
     if (has(ATT_PERMISSIONS.LEAVE_MANAGE_TYPES)) return sendSuccess(res, leaveTypes);
 
-    const dayTypes = Object.values(DAY_TYPE); // har type full aur half dono
+    const dayTypes = Object.values(DAY_TYPE); // every type supports both full and half day
     sendSuccess(
         res,
         leaveTypes.filter((t) => t.isActive).map(({ id, code, name, isPaid }) => ({ id, code, name, isPaid, dayTypes })),
     );
 });
 
-// carryForward off -> target null; warna target isi app ka (ya khud) hona chahiye
+// carryForward off -> target is null; otherwise the target must belong to this app (or be the same type)
 async function leaveTypeData(body, appId, existing, transaction) {
     const data = { ...pick(body, LEAVE_TYPE_FIELDS), name: body.name.trim() };
     const carryForward = data.carryForward ?? Boolean(existing?.carryForward);
@@ -308,7 +308,7 @@ async function leaveTypeData(body, appId, existing, transaction) {
     return data;
 }
 
-// settings.leaveDeductOrder badlo (rename / delete ke saath, usi transaction mein)
+// Update settings.leaveDeductOrder (on rename / delete, in the same transaction)
 async function rewriteDeductOrder(appId, empId, change, transaction) {
     const row = await AttendanceSetting.findOne({ where: { appId }, transaction, lock: transaction.LOCK.UPDATE });
     const current = row?.leaveDeductOrder ?? [];
@@ -320,7 +320,7 @@ async function rewriteDeductOrder(appId, empId, change, transaction) {
 
 export const createLeaveType = asyncHandler(async (req, res) => {
     const { appId } = req.attendanceAccess;
-    await ensureAttendanceDefaults(appId); // pehle defaults, warna wo kabhi nahi banenge
+    await ensureAttendanceDefaults(appId); // create the defaults first, otherwise they would never be created
     const data = await leaveTypeData(req.body, appId, null);
     const row = await onDuplicate(DUPLICATE_CODE, () => LeaveType.create({ ...data, appId }));
     invalidateSettingsCache(appId);
@@ -350,7 +350,7 @@ export const updateLeaveType = asyncHandler(async (req, res) => {
     sendSuccess(res, toPlain(row), "Leave type updated");
 });
 
-// Logs par bhi foreign key hai, isliye wo bhi "used" mein
+// Logs also reference the leave type, so they count as "used" too
 async function isLeaveTypeUsed(appId, leaveTypeId, transaction) {
     const options = { where: { appId, leaveTypeId }, transaction };
     for (const Model of [LeaveBalance, LeaveBalanceLog, LeaveRequest, Attendance]) {
@@ -376,12 +376,12 @@ export const deleteLeaveType = asyncHandler(async (req, res) => {
     sendSuccess(
         res,
         { id: Number(req.params.id), softDeleted },
-        softDeleted ? "Leave type use ho chuki hai, isliye inactive kar di" : "Leave type deleted",
+        softDeleted ? "This leave type is already in use, so it was deactivated instead of deleted." : "Leave type deleted",
     );
 });
 
 // ===== PERMISSIONS =====
-const EMPLOYEE_FIELDS = ["id", "name", "username", "dept", "desg", "master", "status"]; // password kabhi nahi
+const EMPLOYEE_FIELDS = ["id", "name", "username", "dept", "desg", "master", "status"]; // never the password
 
 async function findEmployeeOfApp(appId, empId, attributes = EMPLOYEE_FIELDS) {
     const employee = await Employee.findOne({ where: { id: Number(empId), app_id: appId }, attributes });
@@ -389,7 +389,7 @@ async function findEmployeeOfApp(appId, empId, attributes = EMPLOYEE_FIELDS) {
     return employee;
 }
 
-// name / username par search (% aur _ ko normal text maano)
+// Search by name / username (treat % and _ as plain text)
 function employeeWhere(appId, query) {
     const where = { app_id: appId };
     const search = typeof query.search === "string" ? query.search.trim() : "";
@@ -400,11 +400,11 @@ function employeeWhere(appId, query) {
     return where;
 }
 
-// ----- Sidebar menu (HR -> Attendance): purane userpermissions JSON mein sirf ek item -----
+// ----- Sidebar menu (HR -> Attendance): a single item in the existing userpermissions JSON -----
 const MENU_MODULE = "hr";
 const MENU_ITEM = "attendance";
 
-// object ya JSON string -> object; samajh na aaye to null
+// object or JSON string -> object; null if it cannot be parsed
 function asPermissionObject(value) {
     let data = value;
     if (typeof data === "string") {
@@ -419,12 +419,12 @@ function asPermissionObject(value) {
 
 const menuRows = (appId, empIds, options) =>
     UserPermissions.findAll({
-        where: { app_id: appId, emp_id: empIds.map(String) }, // emp_id STRING hai
+        where: { app_id: appId, emp_id: empIds.map(String) }, // emp_id is a STRING
         order: [["id", "ASC"]],
         ...options,
     });
 
-// login pehli row padhta hai, isliye yahan bhi wahi
+// login reads the first row, so do the same here
 async function readMenuPermissions(appId, empId) {
     const [row] = await menuRows(appId, [empId]);
     return asPermissionObject(row?.permissions) ?? {};
@@ -432,14 +432,14 @@ async function readMenuPermissions(appId, empId) {
 
 const hasAttendanceMenu = (perms) => Array.isArray(perms[MENU_MODULE]) && perms[MENU_MODULE].includes(MENU_ITEM);
 
-// sirf "attendance" jodo / hatao, baaki sab jaisa tha. null = kuch nahi badalna
+// Add / remove only "attendance" and keep everything else. null = nothing to change
 function withAttendanceMenu(perms, enabled) {
     const current = perms[MENU_MODULE] ?? [];
     if (!Array.isArray(current) || current.includes(MENU_ITEM) === enabled) return null;
     return { ...perms, [MENU_MODULE]: enabled ? [...current, MENU_ITEM] : current.filter((item) => item !== MENU_ITEM) };
 }
 
-// return: kitne employees ka data badla
+// Returns the number of employees whose data changed
 async function setAttendanceMenu(appId, empIds, enabled, t) {
     const rows = await menuRows(appId, empIds, { transaction: t, lock: t.LOCK.UPDATE });
     const byEmployee = new Map();
@@ -458,7 +458,7 @@ async function setAttendanceMenu(appId, empIds, enabled, t) {
             continue;
         }
         let changed = false;
-        // ek employee ki do rows ho sakti hain (unique key nahi): sab mein ek jaisa
+        // An employee may have more than one row (no unique key): update all of them the same way
         for (const row of own) {
             const data = asPermissionObject(row.permissions);
             const next = data && withAttendanceMenu(data, enabled);
@@ -474,13 +474,14 @@ async function setAttendanceMenu(appId, empIds, enabled, t) {
 export const updateMenuAccess = asyncHandler(async (req, res) => {
     const { appId } = req.attendanceAccess;
     const { all, enabled } = req.body;
-    // sirf isi app ke employees; all = saare active
+    // Only employees of this app; all = every active employee
     const where = all === true ? { app_id: appId, status: true } : { app_id: appId, id: req.body.empIds };
     const employees = await Employee.findAll({ where, attributes: ["id"] });
     const updated = await sequelize.transaction((t) => setAttendanceMenu(appId, employees.map((e) => e.id), enabled, t));
+    const who = `${updated} ${updated === 1 ? "employee" : "employees"}`;
     const message = enabled
-        ? `Attendance menu ${updated} employee ko diya. Dobara login karne par dikhega.`
-        : `Attendance menu ${updated} employee se hataya.`;
+        ? `Attendance menu granted to ${who}. It will appear after they log in again.`
+        : `Attendance menu removed for ${who}.`;
     sendSuccess(res, { updated }, message);
 });
 
@@ -506,7 +507,7 @@ export const listEmployeePermissions = asyncHandler(async (req, res) => {
 export const updateEmployeePermissions = asyncHandler(async (req, res) => {
     const { appId, empId } = req.attendanceAccess;
     const employee = await findEmployeeOfApp(appId, req.body.empId);
-    if (employee.master) throw new AttendanceError(400, "Admin ke paas hamesha full access hai", "ADMIN_FULL_ACCESS");
+    if (employee.master) throw new AttendanceError(400, "Administrators always have full access.", "ADMIN_FULL_ACCESS");
 
     await AttendancePermission.bulkCreate(
         [{ appId, empId: employee.id, permissions: [...new Set(req.body.permissions)], updatedBy: empId }],
@@ -535,7 +536,7 @@ const findDayRow = (appId, empId, attDate, transaction) =>
 
 const profile = (employee) => toPlain(employee);
 
-// Aaj, abhi (server time) office ke timezone mein
+// Today and now (server time) in the office timezone
 async function loadToday(appId) {
     const bundle = await getSettingsBundle(appId);
     const now = new Date();
@@ -543,23 +544,23 @@ async function loadToday(appId) {
     return { bundle, now, today: local.date, nowMinutes: local.minutesOfDay };
 }
 
-// ----- Punch-in ke rules (getToday aur punchIn dono yahi use karte hain) -----
+// ----- Punch-in rules (used by both getToday and punchIn) -----
 function dayBlocker({ category }, { bundle, nowMinutes }) {
     if (category !== "WORKING" && !bundle.settings.allowPunchOnOffDays) {
         const what = category === "HOLIDAY" ? "holiday" : "week off";
-        return reject(400, `Aaj ${what} hai`, "NOT_WORKING_DAY");
+        return reject(400, `Today is a ${what}. Punch-in is not required.`, "NOT_WORKING_DAY");
     }
     if (nowMinutes >= bundle.cutoffs.autoPunchOutAt) {
-        return reject(400, "Office time khatam ho gaya, regularization bhejein", "OFFICE_CLOSED");
+        return reject(400, "Office hours are over. Please submit a regularization request.", "OFFICE_CLOSED");
     }
     return null;
 }
 
 function rowBlocker(row) {
     if (!row) return null;
-    if (row.punchInAt) return reject(409, "Aaj punch in ho chuka hai", "ALREADY_PUNCHED_IN");
-    if (row.status === ATT_STATUS.LEAVE && row.leaveDays >= 1) return reject(409, "Aaj aapki leave approved hai", "ON_LEAVE");
-    if (isAdminSet(row)) return reject(409, "Aaj ka status admin ne set kiya hai", "ADMIN_SET");
+    if (row.punchInAt) return reject(409, "You have already punched in today.", "ALREADY_PUNCHED_IN");
+    if (row.status === ATT_STATUS.LEAVE && row.leaveDays >= 1) return reject(409, "You have approved leave today.", "ON_LEAVE");
+    if (isAdminSet(row)) return reject(409, "Today's status has already been set by an administrator.", "ADMIN_SET");
     return null;
 }
 
@@ -572,13 +573,13 @@ function assertInRange(body, bundle) {
         maxAccuracyMeters: bundle.settings.maxGpsAccuracyMeters,
     });
     if (range.inRange) return range;
-    if (range.code === "OFFICE_NOT_SET") throw reject(400, "Contact admin to set office location", range.code);
+    if (range.code === "OFFICE_NOT_SET") throw reject(400, "Office location is not set. Please contact your administrator.", range.code);
     if (range.code === "LOW_ACCURACY") {
         const meters = roundedAccuracy(body.accuracy);
-        throw reject(400, `GPS accuracy kam hai (${meters}m). Thoda khule me aakar try karein`, range.code);
+        throw reject(400, `GPS accuracy is too low (${meters} m). Please move to an open area and try again.`, range.code);
     }
     if (range.code === "OUT_OF_RANGE") {
-        const message = `Aap office location se bahar hain (${range.distanceMeters}m). Punch in allowed nahi hai.`;
+        const message = `You are outside the office location (${range.distanceMeters} m away). Punch-in is not allowed.`;
         throw reject(403, message, range.code, [{ field: "location", message: range.code }]);
     }
     throw invalid("Invalid location");
@@ -596,11 +597,11 @@ export const getToday = asyncHandler(async (req, res) => {
     const mayPunch = has(ATT_PERMISSIONS.ATT_PUNCH);
     const punchedIn = Boolean(row?.punchInAt);
     let blocker = null;
-    if (!mayPunch) blocker = { message: "Aapko punch karne ki permission nahi hai" };
-    else if (row?.punchOutAt) blocker = { message: "Aaj ka punch out ho chuka hai" };
+    if (!mayPunch) blocker = { message: "You do not have permission to punch in." };
+    else if (row?.punchOutAt) blocker = { message: "You have already punched out today." };
     else if (!punchedIn) {
         blocker = dayBlocker(context, clock) ?? rowBlocker(row);
-        if (!blocker && !bundle.offices.length) blocker = { message: "Contact admin to set office location" };
+        if (!blocker && !bundle.offices.length) blocker = { message: "Office location is not set. Please contact your administrator." };
     }
 
     sendSuccess(res, {
@@ -643,7 +644,7 @@ export const punchIn = asyncHandler(async (req, res) => {
                 reason: "Punch in",
                 target: {
                     status: ATT_STATUS.PRESENT,
-                    dayType: result.isHalfDayByTime ? DAY_TYPE.HALF : DAY_TYPE.FULL, // punch out par pakka hoga
+                    dayType: result.isHalfDayByTime ? DAY_TYPE.HALF : DAY_TYPE.FULL, // finalised on punch-out
                     source: ATT_SOURCE.GEO,
                     balanceMode: "NONE",
                     isLate: result.isLate,
@@ -659,7 +660,7 @@ export const punchIn = asyncHandler(async (req, res) => {
         });
     } catch (error) {
         if (error.name === "SequelizeUniqueConstraintError") {
-            throw reject(409, "Aaj punch in ho chuka hai", "ALREADY_PUNCHED_IN");
+            throw reject(409, "You have already punched in today.", "ALREADY_PUNCHED_IN");
         }
         throw error;
     }
@@ -677,12 +678,12 @@ export const punchOut = asyncHandler(async (req, res) => {
     const { appId, empId } = req.attendanceAccess;
     const { bundle, now, today } = await loadToday(appId);
     const context = await getDayContext({ appId, empId, attDate: today, bundle });
-    const range = checkOfficeRange(punchPoint(req.body), bundle.offices); // sirf distance, rok nahi
+    const range = checkOfficeRange(punchPoint(req.body), bundle.offices); // distance is recorded only, not enforced
 
     const { row, result } = await withEmployeeTransaction(appId, empId, async (t) => {
         const existing = await findDayRow(appId, empId, today, t);
-        if (!existing?.punchInAt) throw reject(400, "Pehle punch in karein", "NOT_PUNCHED_IN");
-        if (existing.punchOutAt) throw reject(409, "Punch out ho chuka hai", "ALREADY_PUNCHED_OUT");
+        if (!existing?.punchInAt) throw reject(400, "Please punch in first.", "NOT_PUNCHED_IN");
+        if (existing.punchOutAt) throw reject(409, "You have already punched out.", "ALREADY_PUNCHED_OUT");
 
         const evaluated = evaluateDay({ punchInAt: existing.punchInAt, punchOutAt: now, settings: bundle.settings });
         const target = punchOutTarget(existing, evaluated.dayType, context.category);
@@ -751,7 +752,7 @@ const activeEmployees = (appId, query) => {
     return where;
 };
 
-// getAllCompanies jaisa pagination
+// Pagination in the same style as getAllCompanies
 function paging(query) {
     const page = Math.max(1, Math.trunc(Number(query.page)) || 1);
     const limit = Math.min(200, Math.max(10, Math.trunc(Number(query.limit)) || 50));
@@ -777,7 +778,7 @@ export const getReport = asyncHandler(async (req, res) => {
         offset: pageInfo.offset,
     });
 
-    // sabki attendance ek hi query mein
+    // Attendance for all employees in a single query
     const records = new Map(employees.map((employee) => [employee.id, []]));
     if (employees.length) {
         const attendance = await findMonthRows(appId, [...records.keys()], year, month);
@@ -832,7 +833,7 @@ const balanceModeFor = ({ status, dayType, leaveTypeId }) => {
     return "NONE";
 };
 
-// Admin ke diye "HH:mm" + pehle ke punches se late / work / OT
+// Late / work / OT from the admin's "HH:mm" values plus the existing punches
 function markTimes(body, existing, settings) {
     const toUtc = (time) => (time ? zonedTimeToUtc(body.date, time, settings.timezone) : null);
     const given = { punchInAt: toUtc(body.punchIn), punchOutAt: toUtc(body.punchOut) };
@@ -843,7 +844,7 @@ function markTimes(body, existing, settings) {
     if (given.punchInAt) values.punchInAt = given.punchInAt;
     if (given.punchOutAt) Object.assign(values, { punchOutAt: given.punchOutAt, punchOutType: PUNCH_OUT_TYPE.MANUAL });
     if ((given.punchInAt || given.punchOutAt) && punchInAt && punchOutAt) {
-        if (punchOutAt <= punchInAt) throw invalid(`punchOut must be after punch in (${formatTime12(getZonedParts(punchInAt, settings.timezone).time)})`);
+        if (punchOutAt <= punchInAt) throw invalid(`Punch-out must be after punch-in (${formatTime12(getZonedParts(punchInAt, settings.timezone).time)}).`);
         const { workMinutes, otMinutes } = evaluateDay({ punchInAt, punchOutAt, settings });
         Object.assign(values, { workMinutes, otMinutes });
     }
@@ -856,7 +857,7 @@ function markTimes(body, existing, settings) {
     return values;
 }
 
-// "1 din CL balance wapas aaya." (refund aur nayi katauti ka net)
+// e.g. "1 day of CL balance restored." (net of the refund and the new deduction)
 function balanceNote({ refunded, deducted }, leaveTypes) {
     const net = new Map();
     refunded.forEach((d) => net.set(d.leaveTypeId, (net.get(d.leaveTypeId) ?? 0) + d.days));
@@ -866,7 +867,8 @@ function balanceNote({ refunded, deducted }, leaveTypes) {
         .filter(([, days]) => days !== 0)
         .map(([id, days]) => {
             const code = leaveTypes.find((type) => type.id === id)?.code ?? "leave";
-            return `${Math.abs(days)} din ${code} balance ${days > 0 ? "wapas aaya" : "se kata"}.`;
+            const count = Math.abs(days);
+            return `${count} ${count > 1 ? "days" : "day"} of ${code} balance ${days > 0 ? "restored" : "deducted"}.`;
         })
         .join(" ");
 }
@@ -876,9 +878,9 @@ export const markAttendance = asyncHandler(async (req, res) => {
     const { status, date, leaveTypeId } = req.body;
     const bundle = await getSettingsBundle(appId);
 
-    if (date > todayInTz(bundle.settings.timezone)) throw invalid("Future date mark nahi kar sakte");
+    if (date > todayInTz(bundle.settings.timezone)) throw invalid("Attendance cannot be marked for a future date.");
     const isLeave = status === ATT_STATUS.LEAVE;
-    if (isLeave && req.body.dayType === DAY_TYPE.HALF) throw invalid("Mark se sirf full day leave lagti hai");
+    if (isLeave && req.body.dayType === DAY_TYPE.HALF) throw invalid("Only full-day leave can be marked here.");
     const hasType = leaveTypeId !== undefined && leaveTypeId !== null && leaveTypeId !== "";
     if (isLeave && hasType && !/^[1-9]\d*$/.test(String(leaveTypeId))) throw invalid("Invalid leaveTypeId");
 
@@ -903,11 +905,11 @@ export const markAttendance = asyncHandler(async (req, res) => {
                 ...markTimes(req.body, existing, bundle.settings),
             },
         });
-        if (isLeave && saved.status !== ATT_STATUS.LEAVE) throw reject(400, "Leave balance kam hai", "INSUFFICIENT_BALANCE");
+        if (isLeave && saved.status !== ATT_STATUS.LEAVE) throw reject(400, "Insufficient leave balance.", "INSUFFICIENT_BALANCE");
         return saved;
     });
 
-    const message = [`Status ${row.status} set.`, balanceNote(row.balanceChange, bundle.leaveTypes)].filter(Boolean).join(" ");
+    const message = [`Status set to ${row.status}.`, balanceNote(row.balanceChange, bundle.leaveTypes)].filter(Boolean).join(" ");
     sendSuccess(res, { record: toPlain(row) }, message);
 });
 
@@ -915,7 +917,7 @@ export const markAttendance = asyncHandler(async (req, res) => {
 const LEAVE_TYPE_INCLUDE = [{ model: LeaveType, as: "leaveType", attributes: ["code", "name", "isPaid"] }];
 const NEWEST_FIRST = [["createdAt", "DESC"], ["id", "DESC"]];
 
-// ?empId / ?leaveTypeId jaise optional numbers
+// Optional numeric query params such as ?empId / ?leaveTypeId
 function optionalId(query, name) {
     const value = query[name];
     if (value === undefined || value === "") return null;
@@ -935,10 +937,10 @@ async function findActiveLeaveType(appId, id) {
     return type;
 }
 
-// Admin ke alawa koi apni hi leave approve / balance change nahi kar sakta
+// Except administrators, no one can approve their own leave or change their own balance
 function assertNotOwn(access, empId, what) {
     if (!access.isAdmin && Number(empId) === access.empId) {
-        throw reject(403, `Aap apni khud ki ${what} nahi kar sakte`, "FORBIDDEN");
+        throw reject(403, `You cannot ${what} for yourself.`, "FORBIDDEN");
     }
 }
 
@@ -960,12 +962,12 @@ function leaveRequestData(body, appId, empId, days, source) {
 async function assertNoOverlap({ appId, empId, fromDate, toDate }, t) {
     const other = await findOverlap({ appId, empId, fromDate, toDate, t });
     if (other) {
-        const message = `In dates me pehle se ${other.status} leave hai (${other.fromDate} se ${other.toDate})`;
+        const message = `These dates overlap with an existing leave request (${other.status.toLowerCase()}, ${other.fromDate} to ${other.toDate}).`;
         throw reject(409, message, "LEAVE_OVERLAP");
     }
 }
 
-// Request ke employee ko lock karke, taaza request row ke saath kaam karo
+// Lock the request's employee, then work with a fresh copy of the request row
 async function withLeaveRequest(appId, id, work) {
     const found = await findOwned(LeaveRequest, id, appId, "Leave request");
     return withEmployeeTransaction(appId, found.empId, async (t) =>
@@ -975,11 +977,11 @@ async function withLeaveRequest(appId, id, work) {
 
 function assertPending(request) {
     if (request.status !== REQUEST_STATUS.PENDING) {
-        throw reject(409, `Request pehle se ${request.status} hai`, "INVALID_STATE");
+        throw reject(409, `This request is already ${request.status.toLowerCase()}.`, "INVALID_STATE");
     }
 }
 
-const skippedNote = (dates) => (dates.length ? `. ${dates.join(", ")} ko employee present tha, us din leave nahi lagi` : "");
+const skippedNote = (dates) => (dates.length ? `. Leave was not applied on ${dates.join(", ")} because the employee was present.` : "");
 
 export const applyLeave = asyncHandler(async (req, res) => {
     const { appId, empId } = req.attendanceAccess;
@@ -996,14 +998,14 @@ export const applyLeave = asyncHandler(async (req, res) => {
             const balance = available.get(type.id) ?? 0;
             const pending = await reservedPending({ appId, empId, leaveTypeId: type.id, t });
             if (balance - pending < days) {
-                const message = `${type.code} balance: ${balance}, pending: ${pending}, maang: ${days}`;
+                const message = `Insufficient ${type.code} balance: ${balance} available, ${pending} pending, ${days} requested.`;
                 throw reject(400, message, "INSUFFICIENT_BALANCE");
             }
         }
         return LeaveRequest.create(data, { transaction: t });
     });
 
-    sendSuccess(res, toPlain(request), "Leave request bhej di gayi", 201);
+    sendSuccess(res, toPlain(request), "Leave request submitted.", 201);
 });
 
 export const getMyLeaves = asyncHandler(async (req, res) => {
@@ -1065,7 +1067,7 @@ export const listLeaveRequests = asyncHandler(async (req, res) => {
         return {
             ...toPlain(row),
             employee: employee ? { id: employee.id, name: employee.name, dept: employee.dept } : null,
-            // unpaid leave ka balance nahi hota
+            // unpaid leave has no balance
             balance: row.leaveType?.isPaid ? { closing, pending: reserved, available: closing - reserved } : null,
         };
     });
@@ -1078,7 +1080,7 @@ export const approveLeave = asyncHandler(async (req, res) => {
 
     const { request, skippedDates } = await withLeaveRequest(access.appId, req.params.id, (found, t) => {
         assertPending(found);
-        assertNotOwn(access, found.empId, "leave approve");
+        assertNotOwn(access, found.empId, "approve leave");
         return approveLeaveRequest({ request: found, approverId: access.empId, remark: req.body.adminRemark, bundle, t });
     });
 
@@ -1103,7 +1105,7 @@ export const adminAddLeave = asyncHandler(async (req, res) => {
     const access = req.attendanceAccess;
     const { appId } = access;
     const employee = await findEmployeeOfApp(appId, req.body.empId, PROFILE_FIELDS);
-    assertNotOwn(access, employee.id, "leave add");
+    assertNotOwn(access, employee.id, "add leave");
     await findActiveLeaveType(appId, req.body.leaveTypeId);
     const bundle = await getSettingsBundle(appId);
     const { days } = await leaveDatesFor({ ...req.body, appId, empId: employee.id, bundle, employee, t: undefined });
@@ -1133,14 +1135,14 @@ export const cancelLeave = asyncHandler(async (req, res) => {
         if (found.status === REQUEST_STATUS.APPROVED) {
             return cancelApprovedRequest({ request: found, actor: access, bundle, t });
         }
-        throw reject(409, `Request pehle se ${found.status} hai`, "INVALID_STATE");
+        throw reject(409, `This request is already ${found.status.toLowerCase()}.`, "INVALID_STATE");
     });
 
     sendSuccess(res, { request: toPlain(request) }, "Leave cancelled");
 });
 
 // ----- Balances -----
-// Chalu month ka summary + pending / available
+// Current month summary + pending / available
 async function balanceWithPending(appId, empId) {
     const bundle = await getSettingsBundle(appId);
     const { year, month } = currentLedgerMonth(bundle);
@@ -1198,7 +1200,7 @@ export const adjustLeaveBalance = asyncHandler(async (req, res) => {
     const access = req.attendanceAccess;
     const { appId } = access;
     const employee = await findEmployeeOfApp(appId, req.body.empId);
-    assertNotOwn(access, employee.id, "leave balance change");
+    assertNotOwn(access, employee.id, "change the leave balance");
     const type = await findActiveLeaveType(appId, req.body.leaveTypeId);
     const bundle = await getSettingsBundle(appId);
 
@@ -1215,7 +1217,7 @@ export const adjustLeaveBalance = asyncHandler(async (req, res) => {
         }),
     );
 
-    sendSuccess(res, { empId: employee.id, ...(await balanceWithPending(appId, employee.id)) }, "Balance update ho gaya");
+    sendSuccess(res, { empId: employee.id, ...(await balanceWithPending(appId, employee.id)) }, "Leave balance updated.");
 });
 
 async function sendBalanceLogs(res, query, where) {
@@ -1229,7 +1231,7 @@ async function sendBalanceLogs(res, query, where) {
         limit: pageInfo.limit,
         offset: pageInfo.offset,
     });
-    // history mein "kisne kiya" dikhane ke liye naam bhi
+    // Include names to show who made each change in the history
     const ids = [...new Set(rows.map((row) => row.createdBy).filter(Boolean))];
     const people = ids.length ? await Employee.findAll({ where: { app_id: where.appId, id: ids }, attributes: ["id", "name"] }) : [];
     const names = new Map(people.map((person) => [person.id, person.name]));
@@ -1252,7 +1254,7 @@ export const getMyBalanceLogs = asyncHandler(async (req, res) => {
 // ===== REGULARIZATION (B5) =====
 const REGULARIZATION = "Regularization request";
 
-// ?status aur ?month filter (dono list APIs ke liye)
+// ?status and ?month filters (used by both list APIs)
 function regularizationWhere(appId, query) {
     const where = { appId };
     const status = optionalStatus(query);
@@ -1266,7 +1268,7 @@ function regularizationWhere(appId, query) {
     return where;
 }
 
-// Request ke employee ko lock karke, taaza request row ke saath kaam karo
+// Lock the request's employee, then work with a fresh copy of the request row
 async function withRegularization(appId, id, work) {
     const found = await findOwned(AttendanceRegularization, id, appId, REGULARIZATION);
     return withEmployeeTransaction(appId, found.empId, async (t) =>
@@ -1275,7 +1277,7 @@ async function withRegularization(appId, id, work) {
 }
 
 export const createRegularization = asyncHandler(async (req, res) => {
-    const { appId, empId } = req.attendanceAccess; // sirf apne liye
+    const { appId, empId } = req.attendanceAccess; // only for the logged-in employee
     const { date: attDate, requestedPunchIn, requestedPunchOut } = req.body;
     const bundle = await getSettingsBundle(appId);
     const employee = await findEmployeeOfApp(appId, empId, PROFILE_FIELDS);
@@ -1291,7 +1293,7 @@ export const createRegularization = asyncHandler(async (req, res) => {
         return { request: created, preview: checked.preview };
     });
 
-    sendSuccess(res, { request: toPlain(request), preview }, "Regularization request bhej di gayi", 201);
+    sendSuccess(res, { request: toPlain(request), preview }, "Regularization request submitted for approval.", 201);
 });
 
 export const getMyRegularizations = asyncHandler(async (req, res) => {
@@ -1351,7 +1353,7 @@ export const approveRegularizationCtrl = asyncHandler(async (req, res) => {
 
     const { reg, record, refunded } = await withRegularization(access.appId, req.params.id, (found, t) => {
         assertPending(found);
-        assertNotOwn(access, found.empId, "regularization approve");
+        assertNotOwn(access, found.empId, "approve a regularization");
         return approveRegularization({ reg: found, approverId: access.empId, remark: req.body.adminRemark, bundle, t });
     });
 
@@ -1381,7 +1383,7 @@ export const cancelRegularization = asyncHandler(async (req, res) => {
     const { appId, empId } = req.attendanceAccess;
 
     const request = await withRegularization(appId, req.params.id, (found, t) => {
-        if (found.empId !== empId) throw reject(403, "Sirf apni request cancel kar sakte hain", "FORBIDDEN");
+        if (found.empId !== empId) throw reject(403, "You can cancel only your own request.", "FORBIDDEN");
         assertPending(found);
         return found.update({ status: REQUEST_STATUS.CANCELLED }, { transaction: t });
     });
@@ -1390,11 +1392,11 @@ export const cancelRegularization = asyncHandler(async (req, res) => {
 });
 
 // ===== JOBS & MONTH LOCK (B6) =====
-const MANUAL_MONTH_END_WINDOW = 3; // itne pichhle mahino tak hi manual month end
+const MANUAL_MONTH_END_WINDOW = 3; // manual month end is allowed only for this many past months
 
-// Manual run: claim -> chalao -> run row update
+// Manual run: claim -> run -> update the run row
 async function runForced(key, work) {
-    if (!(await claimForced(key))) throw reject(409, "Ye job abhi chal rahi hai", "JOB_RUNNING");
+    if (!(await claimForced(key))) throw reject(409, "This job is already running.", "JOB_RUNNING");
     try {
         const details = await work();
         await finishRun({ ...key, status: details.errors.length ? "FAILED" : "DONE", details });
@@ -1410,17 +1412,17 @@ export const triggerDayClose = asyncHandler(async (req, res) => {
     const { date } = req.body;
     const { bundle, today, nowMinutes } = await loadToday(appId);
 
-    if (date > today) throw invalid("Future date ka day close nahi ho sakta");
-    // office time se pehle chalaya to jisne abhi punch nahi kiya uski leave kat jaati
+    if (date > today) throw invalid("Day close cannot be run for a future date.");
+    // Running it before office hours end would deduct leave for employees who have not punched in yet
     if (date === today && nowMinutes < bundle.cutoffs.autoPunchOutAt) {
-        throw invalid(`Aaj ka day close ${bundle.cutoffs.display.autoPunchOutAt} ke baad chalayein`);
+        throw invalid(`Run today's day close after ${formatTime12(bundle.cutoffs.display.autoPunchOutAt)}.`);
     }
     await assertMonthOpen({ appId, attDate: date, bundle });
 
     const details = await runForced({ appId, jobName: JOB.DAY_CLOSE, runKey: date }, () =>
         runDayClose({ appId, date, triggeredBy: empId }),
     );
-    sendSuccess(res, details, "Day close ho gaya");
+    sendSuccess(res, details, "Day close completed.");
 });
 
 export const triggerMonthEnd = asyncHandler(async (req, res) => {
@@ -1431,13 +1433,13 @@ export const triggerMonthEnd = asyncHandler(async (req, res) => {
 
     const [currentYear, currentMonth] = today.split("-").map(Number);
     const age = (currentYear - year) * 12 + currentMonth - month;
-    if (age < 1) throw invalid("Sirf beet chuke mahine ka month end chal sakta hai");
-    if (age > MANUAL_MONTH_END_WINDOW) throw invalid(`Sirf pichhle ${MANUAL_MONTH_END_WINDOW} mahine tak`);
+    if (age < 1) throw invalid("Month end can be run only for a completed month.");
+    if (age > MANUAL_MONTH_END_WINDOW) throw invalid(`Month end can be run only for the last ${MANUAL_MONTH_END_WINDOW} months.`);
 
     const details = await runForced({ appId, jobName: JOB.LEAVE_MONTH_END, runKey: value }, () =>
         runLeaveMonthEnd({ appId, year, month }),
     );
-    sendSuccess(res, details, "Month end ho gaya");
+    sendSuccess(res, details, "Month end completed.");
 });
 
 export const getJobRuns = asyncHandler(async (req, res) => {
@@ -1462,13 +1464,13 @@ export const unlockMonth = asyncHandler(async (req, res) => {
     const { appId, empId } = req.attendanceAccess;
     const key = { appId, jobName: JOB.MONTH_UNLOCK, runKey: req.body.month };
     const details = { by: empId, at: new Date().toISOString() };
-    await claimForced(key); // marker row bana do
+    await claimForced(key); // create the marker row
     await finishRun({ ...key, status: "DONE", details });
-    await sendMonthLock(res, appId, req.body.month, "Month unlock ho gaya");
+    await sendMonthLock(res, appId, req.body.month, "Month unlocked.");
 });
 
 export const lockMonth = asyncHandler(async (req, res) => {
     const { appId } = req.attendanceAccess;
     await AttendanceJobRun.destroy({ where: { appId, jobName: JOB.MONTH_UNLOCK, runKey: req.body.month } });
-    await sendMonthLock(res, appId, req.body.month, "Unlock hata diya");
+    await sendMonthLock(res, appId, req.body.month, "Month locked again.");
 });

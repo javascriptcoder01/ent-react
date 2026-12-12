@@ -48,7 +48,7 @@ export default function AdjustBalanceModal({ row, types, initialTypeId, onClose 
           {negative && " — balance 0 se neeche nahi ja sakta"}
         </p>
         <Textarea label="Reason" required maxLength={500} {...bind("reason")} />
-        <p className="text-xs">Maternity leave dene ke liye ML select karke +26 (ya jitne din) add karein.</p>
+        <p className="text-xs">To provide maternity leave benefits.</p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Close</Button>
           <Button type="submit" loading={saving} disabled={negative}>Submit</Button>

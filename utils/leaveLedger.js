@@ -1,7 +1,7 @@
 // ================= Leave balance ledger =================
-// Balance ka har badlav isi file se. Har employee ki har leave type ka har month ek row.
-// Running balance: katauti / refund / adjust hamesha CHALU month mein; purane month band history hain.
-// Saare types ek saath, month-by-month khulte hain, taaki carry forward ka hisaab sahi rahe.
+// Every balance change goes through this file. One row per employee, per leave type, per month.
+// Running balance: deductions / refunds / adjustments always go to the CURRENT month; past months are closed history.
+// All types are opened together, month by month, so that carry-forward is calculated correctly.
 import { Transaction } from "sequelize";
 import { sequelize } from "../db.js";
 import { BALANCE_LOG_REASON } from "../config/attendance.js";
@@ -19,20 +19,20 @@ const FIGURES = ["opening", "credited", "carriedForward", "used", "adjusted", "c
 const monthIndex = (year, month) => year * 12 + month - 1;
 const fromIndex = (index) => ({ year: Math.floor(index / 12), month: (index % 12) + 1 });
 const round1 = (value) => Math.round(value * 10) / 10;
-const insufficient = () => new AttendanceError(400, "Leave balance kam hai", "INSUFFICIENT_BALANCE");
+const insufficient = () => new AttendanceError(400, "Insufficient leave balance.", "INSUFFICIENT_BALANCE");
 
 export function currentLedgerMonth(bundle) {
     const [year, month] = todayInTz(bundle.settings.timezone).split("-").map(Number);
     return { year, month };
 }
 
-// Jis type mein monthly credit hi nahi (jaise ML), uska balance sirf admin deta hai, isliye lapse nahi hota
+// Types with no monthly credit (such as ML) are granted only by an admin, so their balance never lapses
 const carrySplit = (closing, type) =>
     type.monthlyCredit === 0 && !type.carryForward
         ? { carry: Math.max(0, closing), lapse: 0 }
         : splitCarryForward(closing, type);
 
-// ---------- Locking: ek employee ke attendance / balance writes line se ----------
+// ---------- Locking: serialises attendance / balance writes for one employee ----------
 export async function lockEmployee(appId, empId, t) {
     const employee = await Employee.findOne({
         where: { id: empId, app_id: appId },
@@ -50,7 +50,7 @@ export const withEmployeeTransaction = (appId, empId, work) =>
         return work(t);
     });
 
-// ---------- In-memory ledger (ek transaction ke andar) ----------
+// ---------- In-memory ledger (within a single transaction) ----------
 async function loadLedger(appId, empId, t) {
     const employee = await lockEmployee(appId, empId, t);
     const types = await LeaveType.findAll({ where: { appId }, transaction: t });
@@ -69,7 +69,7 @@ async function loadLedger(appId, empId, t) {
     return ledger;
 }
 
-// Carry kis type mein jaata hai (target na ho to khud)
+// The type that receives the carry-forward (the same type if no target is set)
 const receiverOf = (ledger, type) =>
     ledger.typeById.has(type.carryForwardToTypeId) ? type.carryForwardToTypeId : type.id;
 
@@ -90,7 +90,7 @@ const writeLog = (ledger, { typeId, index, change, reason, refType, refId, note,
         { transaction: ledger.t },
     );
 
-// Is mahine ka credit: saal ka total yearlyQuota se upar nahi
+// This month's credit: the yearly total never exceeds yearlyQuota
 function monthlyCredit(ledger, type, index) {
     if (!type.isActive || index < ledger.joinIndex) return 0;
     const { year } = fromIndex(index);
@@ -101,7 +101,7 @@ function monthlyCredit(ledger, type, index) {
 }
 
 async function createRow(ledger, type, index) {
-    // pichhle mahine se jo is type mein aana hai (khud ka ya doosri type ka)
+    // Carry-forward coming into this type from the previous month (from itself or from another type)
     const opening = round1(
         ledger.types
             .filter((source) => receiverOf(ledger, source) === type.id && ledger.row(source.id, index - 1))
@@ -131,7 +131,7 @@ async function createRow(ledger, type, index) {
     if (credited) await writeLog(ledger, { ...base, change: credited, reason: CREDIT });
 }
 
-// Maange gaye month tak saari rows khol do (beech ke khali month bhi); ledger return karta hai
+// Open every row up to the requested month (including empty months in between); returns the ledger
 async function ensureMonth(appId, empId, year, month, t) {
     const ledger = await loadLedger(appId, empId, t);
     const target = monthIndex(year, month);
@@ -157,7 +157,7 @@ export async function getAvailableMap({ appId, empId, year, month, t }) {
     return new Map(ledger.types.filter((type) => type.isActive).map((type) => [type.id, ledger.row(type.id, index).closing]));
 }
 
-// Har allocation par change(row, days) lagao aur log likho
+// Apply change(row, days) to each allocation and write a log entry
 async function applyChange(args, allocations, reason, change) {
     const { appId, empId, year, month, refType, refId, note, createdBy, t } = args;
     if (!allocations.length) return;
@@ -186,10 +186,10 @@ export const deductBalance = (args) =>
         daysChange: -days,
     }));
 
-// Katauti purane month mein hui thi to is month ka used kam pad sakta hai; baaki adjusted mein wapas
+// If the deduction happened in an earlier month, this month's "used" may be too small; the rest goes back via "adjusted"
 export const refundBalance = (args) =>
     applyChange(args, args.allocations, REFUND, (row, days) => {
-        const fromUsed = Math.min(days, row.used); // used kabhi minus nahi
+        const fromUsed = Math.min(days, row.used); // "used" never goes negative
         return {
             update: { used: round1(row.used - fromUsed), adjusted: round1(row.adjusted + days - fromUsed) },
             daysChange: days,
@@ -202,7 +202,7 @@ export const adjustBalance = ({ leaveTypeId, change, reason, ...args }) =>
         daysChange: days,
     }));
 
-// Sirf chalu month khud khulta hai; purane / aane wale month sirf padhe jaate hain
+// Only the current month is opened automatically; past / future months are read only
 export async function getBalanceSummary({ appId, empId, year, month }) {
     const { settings, leaveTypes } = await getSettingsBundle(appId);
     const current = currentLedgerMonth({ settings });
@@ -224,7 +224,7 @@ export async function getBalanceSummary({ appId, empId, year, month }) {
         }));
 }
 
-// Kai employees ka chalu month balance (missing rows khol kar). Map<empId, Map<leaveTypeId, row>>
+// Current-month balances for many employees (opening missing rows). Map<empId, Map<leaveTypeId, row>>
 export async function getCurrentBalances({ appId, employees, bundle }) {
     const { year, month } = currentLedgerMonth(bundle);
     const where = { appId, empId: employees.map((e) => e.id), year, month };
@@ -233,7 +233,7 @@ export async function getCurrentBalances({ appId, employees, bundle }) {
     const opened = new Set(rows.map((row) => `${row.empId}:${row.leaveTypeId}`));
     const missing = employees.filter(
         (e) => Boolean(e.status) && bundle.leaveTypes.some((type) => !opened.has(`${e.id}:${type.id}`)),
-    ); // inactive employee ko naya credit nahi
+    ); // inactive employees get no new credit
     for (const { id } of missing) {
         await withEmployeeTransaction(appId, id, (t) =>
             openMonthBalance({ appId, empId: id, leaveType: bundle.leaveTypes[0], year, month, t }),

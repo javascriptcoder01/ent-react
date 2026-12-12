@@ -9,9 +9,9 @@ import { approveRegularization, rejectRegularization } from "../../attendanceAct
 import { useSaveOp } from "../../hooks/useSaveOp";
 import MonthLockNotice from "../MonthLockNotice";
 
-// "Abhi: LEAVE (CL, auto) → PRESENT Full Day · 1 din CL balance wapas aayega"
+// e.g. "Current: LEAVE (CL, auto) → PRESENT Full Day · 1 day of CL balance will be restored"
 function approveLine({ attendance, preview }, types, halfRemainder) {
-  if (!preview.dayType) return "Requested time half day se kam hai — approve nahi hoga";
+  if (!preview.dayType) return "The requested time is shorter than the half-day minimum. This request cannot be approved.";
   const type = types.find((item) => item.id === attendance?.leaveTypeId);
   const current = attendance && { ...attendance, leaveTypeCode: type?.code, leaveIsPaid: type?.isPaid };
   let now = statusText(current ?? {});
@@ -20,7 +20,7 @@ function approveLine({ attendance, preview }, types, halfRemainder) {
   }
   const effects = balanceEffects({ current, next: { status: "PRESENT", dayType: preview.dayType }, halfRemainder });
   const after = `PRESENT ${preview.dayType === "FULL" ? "Full" : "Half"} Day`;
-  return `Abhi: ${now} → ${after} · ${effects.join(" · ") || "Koi balance change nahi"}`;
+  return `Current: ${now} → ${after} · ${effects.join(" · ") || "No change to leave balance"}`;
 }
 
 export default function RegularizationReviewModal({ request, approve, types, halfRemainder, onClose }) {
@@ -31,8 +31,8 @@ export default function RegularizationReviewModal({ request, approve, types, hal
 
   const submit = (event) => {
     event.preventDefault();
-    // reject par wajah zaroori
-    if (!approve && remark.trim().length < 3) return setError("Reject karne ki wajah likhein (kam se kam 3 characters)");
+    // A reason is required when rejecting
+    if (!approve && remark.trim().length < 3) return setError("Please enter a reason for rejection (at least 3 characters).");
     setTried(true);
     save({ id: request.id, adminRemark: remark.trim() || undefined }, onClose);
   };
