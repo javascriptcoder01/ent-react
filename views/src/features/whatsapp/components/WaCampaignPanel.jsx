@@ -190,11 +190,9 @@ export default function WaCampaignPanel({ selected, onClose }) {
                                 </button>
                             ))}
                         </div>
-                        <p className="mt-1 text-xs">
-                            {delay > 0 && delayValid
-                                ? `One message every ${(delay / 1000).toLocaleString("en-IN")} s.`
-                                : "0 = no gap: numbers go out in batches of 200."}
-                        </p>
+                        {delay > 0 && delayValid && (
+                            <p className="mt-1 text-xs">One message every {(delay / 1000).toLocaleString("en-IN")} s.</p>
+                        )}
                     </div>
 
                     <p className="rounded-md bg-body px-4 py-2 text-sm">
