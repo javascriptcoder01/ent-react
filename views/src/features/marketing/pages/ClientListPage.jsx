@@ -1,24 +1,42 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { clientApi } from "@/api/services/marketing.api";
+import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import DataTable from "@/components/common/DataTable";
 import IconLink from "@/components/common/IconLink";
 import InlineSelect from "@/components/common/InlineSelect";
+import Loader from "@/components/common/Loader";
 import Pagination from "@/components/common/Pagination";
+import ViewToggle, { useViewMode } from "@/components/common/ViewToggle";
+import EmptyState from "@/components/feedback/EmptyState";
+import ErrorMessage from "@/components/feedback/ErrorMessage";
 import { useAsync } from "@/hooks/useAsync";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useLocations } from "@/hooks/useLocations";
-import { CLIENT_PRIORITIES, CLIENT_STATUSES } from "@/utils/constants";
+import { CLIENT_PRIORITIES, CLIENT_STATUSES, PRIORITY_TONES, STATUS_TONES } from "@/utils/constants";
 import { formatDate, titleCase } from "@/utils/formatters";
 import ClientFilters, { EMPTY_CLIENT_FILTERS } from "../components/ClientFilters";
+
+function CardRow({ icon, label, children }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <i className={`bx ${icon} mt-0.5 text-base text-primary`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <span className="text-[11px] font-medium tracking-wide uppercase">{label}</span>
+        <p className="break-words text-heading">{children || "N/A"}</p>
+      </div>
+    </div>
+  );
+}
 
 export default function ClientListPage() {
   const navigate = useNavigate();
   const { stateName } = useLocations();
   const [filters, setFilters] = useState(EMPTY_CLIENT_FILTERS);
   const [page, setPage] = useState(1);
+  const [view, setView] = useViewMode("clients.view");
   const query = useDebounce(JSON.stringify(filters));
   const { data, loading, error } = useAsync(() => clientApi.list({ ...JSON.parse(query), page, limit: 50 }), [query, page]);
 
@@ -43,6 +61,66 @@ export default function ClientListPage() {
     { key: "actions", header: "Actions", render: (c) => <IconLink to={`/marketing/add-client?id=${c.id}`} icon="bx-edit" label="Edit client" /> },
   ];
 
+  const clients = data?.clients ?? [];
+  const statusSelect = (c) => <InlineSelect label="Status" value={c.clientStatus} options={CLIENT_STATUSES} success={(r) => r.message} onSave={(v) => clientApi.setStatus(c.id, v)} />;
+  const prioritySelect = (c) => <InlineSelect label="Priority" value={c.priority} options={CLIENT_PRIORITIES} success={(r) => r.message} onSave={(v) => clientApi.setPriority(c.id, v)} />;
+
+  const cards = (
+    <div className="p-5">
+      {error ? (
+        <ErrorMessage message={error} />
+      ) : loading ? (
+        <Loader />
+      ) : !clients.length ? (
+        <EmptyState message="No clients found" />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+          {clients.map((c) => (
+            <article key={c.id} className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-card transition hover:border-primary/40">
+              <div className="flex items-start justify-between gap-3 border-b border-border bg-primary-soft/40 px-4 py-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-surface text-lg text-primary" aria-hidden="true">
+                    <i className={`bx ${c.clientType === "individual" ? "bx-user" : "bx-buildings"}`} />
+                  </span>
+                  <div className="min-w-0">
+                    <h6 className="break-words text-base">{c.clientName}</h6>
+                    <p className="text-xs">
+                      Client ID {c.id} · {formatDate(c.registrationDate)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  {c.clientStatus && <Badge tone={STATUS_TONES[c.clientStatus]}>{c.clientStatus}</Badge>}
+                  {c.priority && <Badge tone={PRIORITY_TONES[c.priority]}>{c.priority}</Badge>}
+                </div>
+              </div>
+              <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3 px-4 py-3 text-sm">
+                <CardRow icon="bx-id-card" label="Type">{titleCase(c.clientType)}</CardRow>
+                <CardRow icon="bx-category" label="Category">{titleCase(c.clientCategory)}</CardRow>
+                <CardRow icon="bx-map-pin" label="State & City">{[stateName(c.state), c.city].filter(Boolean).join(", ")}</CardRow>
+                <CardRow icon="bx-phone" label="Mobile">{c.phoneNumber}</CardRow>
+                <div className="col-span-2">
+                  <CardRow icon="bx-envelope" label="E-mail">{c.email}</CardRow>
+                </div>
+                <CardRow icon="bx-user" label="Created By">{c.createdBy}</CardRow>
+              </div>
+              <div className="grid grid-cols-2 gap-2 border-t border-border bg-body/50 px-4 py-3">
+                <div className="min-w-0 [&_select]:w-full [&_select]:min-w-0">{statusSelect(c)}</div>
+                <div className="min-w-0 [&_select]:w-full [&_select]:min-w-0">{prioritySelect(c)}</div>
+                <Link to={`/marketing/track-client?id=${c.id}`} className="btn btn-label btn-sm" aria-label={`Track ${c.clientName}`}>
+                  <i className="bx bx-map" aria-hidden="true" /> Track
+                </Link>
+                <Link to={`/marketing/add-client?id=${c.id}`} className="btn btn-outline btn-sm" aria-label={`Edit ${c.clientName}`}>
+                  <i className="bx bx-edit" aria-hidden="true" /> Edit
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <Card
       title="All Clients"
@@ -54,8 +132,10 @@ export default function ClientListPage() {
         </>
       }
     >
-      <ClientFilters filters={filters} onChange={apply} />
-      <DataTable columns={columns} rows={data?.clients ?? []} loading={loading} error={error} emptyText="No clients found" />
+      <ClientFilters filters={filters} onChange={apply}>
+        <ViewToggle view={view} onChange={setView} label="Clients view" className="self-end justify-self-start" />
+      </ClientFilters>
+      {view === "grid" ? cards : <DataTable columns={columns} rows={clients} loading={loading} error={error} emptyText="No clients found" />}
       <Pagination page={page} totalPages={data?.totalPages} onChange={setPage} info={data ? `${data.totalClients} clients` : ""} />
     </Card>
   );

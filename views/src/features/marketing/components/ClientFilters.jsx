@@ -5,7 +5,8 @@ import { CLIENT_PRIORITIES, CLIENT_STATUSES, CLIENT_TYPES } from "@/utils/consta
 
 export const EMPTY_CLIENT_FILTERS = { state: "", city: "", client_name: "", client_status: "", priority: "", client_type: "", mobile: "", email: "" };
 
-export default function ClientFilters({ filters, onChange }) {
+// children (optional) sits right after "Search by Email", e.g. a Grid / List switch
+export default function ClientFilters({ filters, onChange, children }) {
   const field = (name) => ({ value: filters[name], onChange: (e) => onChange({ [name]: e.target.value }) });
   return (
     <FilterBar>
@@ -16,6 +17,7 @@ export default function ClientFilters({ filters, onChange }) {
       <Select placeholder="All Types" options={CLIENT_TYPES} {...field("client_type")} />
       <Input type="search" placeholder="Search by Mobile" {...field("mobile")} />
       <Input type="search" placeholder="Search by Email" {...field("email")} />
+      {children}
     </FilterBar>
   );
 }
