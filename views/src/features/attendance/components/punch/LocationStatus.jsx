@@ -1,4 +1,4 @@
-// Aap office se kitni door hain — sirf hint, faisla punch ke waqt server karta hai
+// How far you are from the office — a hint only; the server decides at punch time
 import { useEffect } from "react";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
@@ -11,14 +11,14 @@ import MiniMap from "./MiniMap";
 const formatDistance = (meters) => (meters < 1000 ? `${meters} m` : `${(meters / 1000).toFixed(1)} km`);
 
 function describe({ office, distanceMeters, inRange }, accuracy, maxAccuracy, punchedIn) {
-  if (!office) return { tone: "warning", text: "Contact admin to set office location" };
+  if (!office) return { tone: "warning", text: "Office location is not set. Please contact your administrator." };
   const acc = `Accuracy ±${Math.round(accuracy)} m`;
-  if (maxAccuracy && accuracy > maxAccuracy) return { tone: "warning", text: `GPS accuracy kam hai, thoda khule me aayein · ${acc}` };
+  if (maxAccuracy && accuracy > maxAccuracy) return { tone: "warning", text: `GPS accuracy is low. Please move to an open area · ${acc}` };
   if (inRange) {
-    return { tone: "success", text: `You are in office range · ${formatDistance(distanceMeters)} distance (limit ${office.radiusMeters}) · ${acc}` };
+    return { tone: "success", text: `You are within the office range · ${formatDistance(distanceMeters)} away (limit ${office.radiusMeters} m) · ${acc}` };
   }
-  const far = `Office se ${formatDistance(distanceMeters)} door hain`;
-  return { tone: "error", text: punchedIn ? `${far} · ${acc}` : `${far} — punch in nahi hoga` };
+  const far = `You are ${formatDistance(distanceMeters)} away from the office`;
+  return { tone: "error", text: punchedIn ? `${far} · ${acc}` : `${far} — punch-in is not allowed` };
 }
 
 export default function LocationStatus({ offices, maxAccuracy, punchedIn }) {
@@ -40,13 +40,13 @@ export default function LocationStatus({ offices, maxAccuracy, punchedIn }) {
         </Button>
       }
     >
-      {loading && !coords && <Loader label="Location le rahe hain…" />}
+      {loading && !coords && <Loader label="Getting your location…" />}
       {error && (
         <>
           <ErrorMessage message={error} />
           <p className="mt-2 text-xs">
-            Chalu karne ke liye: address bar ke lock (🔒) icon → Permissions → Location → Allow, phir “Refresh location” dabayein. Phone
-            me GPS / Location bhi on rakhein.
+            To enable location: click the lock (🔒) icon in the address bar → Permissions → Location → Allow, then tap “Refresh location”.
+            On a phone, also keep GPS / Location turned on.
           </p>
         </>
       )}

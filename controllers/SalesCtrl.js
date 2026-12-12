@@ -6,6 +6,15 @@ import moment from "moment";
 import { SalesTeam, Lead, LeadAddress, LeadFollowUp, LeadInteraction, LeadTeamAssignment, LeadQuotation } from "../models/SalesSchema.js";
 import { Client } from "../models/MarketingSchema.js";
 
+// SalesTeam.states is a JSON column; MariaDB returns it as a string (same fix as MarketingCtrl)
+const toStateList = (value) => {
+  let states = value;
+  if (typeof states === "string") {
+    try { states = JSON.parse(states); } catch { /* single state code */ }
+  }
+  return [states].flat().filter(Boolean);
+};
+
 export const assignSalesTeamMember = async (req, res) => {
   try {
     const appId = req.user?.app_id;
@@ -212,9 +221,7 @@ export const getAllLeads = async (req, res) => {
       attributes: ["states"],
     });
 
-    const employeeStates = Array.isArray(employeeState?.states)
-      ? employeeState.states
-      : [employeeState?.states];
+    const employeeStates = toStateList(employeeState?.states);
 
     // Build filter conditions
     let whereCondition = { app_id: appId };
@@ -299,9 +306,7 @@ export const exportLeads = async (req, res) => {
       attributes: ["states"],
     });
 
-    const employeeStates = Array.isArray(employeeState?.states)
-      ? employeeState.states
-      : [employeeState?.states];
+    const employeeStates = toStateList(employeeState?.states);
 
     let whereCondition = { app_id: appId };
     if (state) whereCondition.state = state;
