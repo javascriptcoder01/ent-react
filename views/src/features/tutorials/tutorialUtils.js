@@ -18,6 +18,12 @@ export const TUTORIAL_STATUSES = [
   { value: "Inactive", label: "Inactive (hidden)" },
 ];
 
+/** Manuals whose name contains the search text (case-insensitive) */
+export const searchByName = (manuals, search) => {
+  const query = search.trim().toLowerCase();
+  return query ? manuals.filter((t) => t.title.toLowerCase().includes(query)) : manuals;
+};
+
 export function formatFileSize(bytes) {
   const n = Number(bytes) || 0;
   if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;

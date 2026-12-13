@@ -6,11 +6,15 @@ import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import DataTable from "@/components/common/DataTable";
 import Input, { Select, Textarea } from "@/components/common/Input";
+import Loader from "@/components/common/Loader";
+import ViewToggle, { useViewMode } from "@/components/common/ViewToggle";
+import EmptyState from "@/components/feedback/EmptyState";
+import ErrorMessage from "@/components/feedback/ErrorMessage";
 import { useAction } from "@/hooks/useAction";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDate } from "@/utils/formatters";
 import { toast } from "@/utils/toast";
-import { formatFileSize, MANUAL_NAME_SUGGESTIONS, MAX_PDF_MB, pdfFileError, TUTORIAL_STATUSES } from "../tutorialUtils";
+import { formatFileSize, MANUAL_NAME_SUGGESTIONS, MAX_PDF_MB, pdfFileError, searchByName, TUTORIAL_STATUSES } from "../tutorialUtils";
 
 const EMPTY_FORM = { title: "", description: "", sortOrder: "0", status: "Active" };
 
@@ -20,6 +24,8 @@ export default function TutorialManagePage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editing, setEditing] = useState(null); // the manual being edited, or null when adding
   const [fileError, setFileError] = useState("");
+  const [search, setSearch] = useState("");
+  const [view, setView] = useViewMode("tutorialsManage.view");
   const fileInput = useRef(null);
   const formRef = useRef(null);
   const [run, busy] = useAction();
@@ -69,6 +75,59 @@ export default function TutorialManagePage() {
     }
   };
 
+  const manuals = searchByName(data.tutorials, search);
+  const emptyText = search.trim() ? "No user manuals match this name." : "No user manuals uploaded yet";
+
+  // Preview / Download / Edit / Delete — same buttons in the table and on the cards
+  const actionButtons = (t) => (
+    <>
+      <Link className="btn btn-icon" to={`/tutorials/${t.id}`} title="Preview" aria-label={`Preview ${t.title}`}>
+        <i className="bx bx-show" aria-hidden="true" />
+      </Link>
+      <a className="btn btn-icon" href={tutorialApi.downloadUrl(t.id)} title="Download PDF" aria-label={`Download ${t.title}`}>
+        <i className="bx bx-download" aria-hidden="true" />
+      </a>
+      <Button variant="icon" icon="bx-edit" title="Edit" aria-label={`Edit ${t.title}`} disabled={busy} onClick={() => startEdit(t)} />
+      <Button variant="icon" icon="bx-trash" title="Delete" aria-label={`Delete ${t.title}`} disabled={busy} onClick={() => remove(t)} />
+    </>
+  );
+
+  const cards = (
+    <div className="p-5">
+      {error ? (
+        <ErrorMessage message={error} />
+      ) : loading ? (
+        <Loader />
+      ) : !manuals.length ? (
+        <EmptyState icon="bx-book-open" message={emptyText} />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+          {manuals.map((t) => (
+            <article key={t.id} className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-card transition hover:border-primary/40">
+              <div className="flex flex-1 items-start gap-3 px-4 py-4">
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-danger/10 text-3xl text-danger" aria-hidden="true">
+                  <i className="bx bxs-file-pdf" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h6 className="break-words text-base">{t.title}</h6>
+                    <Badge tone={t.status === "Active" ? "success" : "neutral"}>{t.status}</Badge>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-sm">{t.description || "No description"}</p>
+                  <p className="mt-2 text-xs">
+                    Order {t.sortOrder} · PDF {formatFileSize(t.fileSize)} · Updated {formatDate(t.updatedAt)}
+                    {t.updatedBy ? ` by ${t.updatedBy}` : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="flex justify-end gap-1 border-t border-border bg-body/50 px-3 py-2">{actionButtons(t)}</div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   const columns = [
     { key: "sortOrder", header: "Order" },
     {
@@ -105,18 +164,7 @@ export default function TutorialManagePage() {
     {
       key: "actions",
       header: "Actions",
-      render: (t) => (
-        <div className="flex gap-1">
-          <Link className="btn btn-icon" to={`/tutorials/${t.id}`} title="Preview" aria-label={`Preview ${t.title}`}>
-            <i className="bx bx-show" aria-hidden="true" />
-          </Link>
-          <a className="btn btn-icon" href={tutorialApi.downloadUrl(t.id)} title="Download PDF" aria-label={`Download ${t.title}`}>
-            <i className="bx bx-download" aria-hidden="true" />
-          </a>
-          <Button variant="icon" icon="bx-edit" title="Edit" aria-label={`Edit ${t.title}`} disabled={busy} onClick={() => startEdit(t)} />
-          <Button variant="icon" icon="bx-trash" title="Delete" aria-label={`Delete ${t.title}`} disabled={busy} onClick={() => remove(t)} />
-        </div>
-      ),
+      render: (t) => <div className="flex gap-1">{actionButtons(t)}</div>,
     },
   ];
 
@@ -173,8 +221,17 @@ export default function TutorialManagePage() {
         </Card>
       </div>
 
-      <Card title="User Manuals" bodyClassName="">
-        <DataTable columns={columns} rows={data.tutorials} loading={loading} error={error} pageSize={10} emptyText="No user manuals uploaded yet" />
+      <Card
+        title="User Manuals"
+        bodyClassName=""
+        actions={
+          <>
+            <Input type="search" placeholder="Search by manual name" aria-label="Search by manual name" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <ViewToggle view={view} onChange={setView} label="User manuals view" />
+          </>
+        }
+      >
+        {view === "grid" ? cards : <DataTable columns={columns} rows={manuals} loading={loading} error={error} pageSize={10} emptyText={emptyText} />}
       </Card>
     </>
   );
