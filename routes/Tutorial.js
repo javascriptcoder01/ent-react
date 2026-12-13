@@ -1,23 +1,18 @@
 // Mounted at /api/tutorials (app.js). Logged in already (api-level authenticateUser).
-import crypto from "crypto";
-import fs from "fs";
 import path from "path";
 import express from "express";
 import multer from "multer";
 import {
   createTutorial, deleteTutorial, downloadTutorialFile, getTutorial, listTutorials, MAX_TUTORIAL_MB, requireTutorialAccess,
-  TUTORIAL_DIR, updateTutorial, viewTutorialFile,
+  updateTutorial, viewTutorialFile,
 } from "../controllers/TutorialCtrl.js";
 
 const router = express.Router();
 
-// Same multer flow as the other uploads; PDFs only
-fs.mkdirSync(TUTORIAL_DIR, { recursive: true });
+// Same multer flow as the other uploads; PDFs only. Kept in memory and saved into the database by the controller,
+// because the server's folders are emptied on every deploy.
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, TUTORIAL_DIR),
-    filename: (req, file, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(6).toString("hex")}.pdf`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: MAX_TUTORIAL_MB * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
     const isPdf = file.mimetype === "application/pdf" && path.extname(file.originalname).toLowerCase() === ".pdf";

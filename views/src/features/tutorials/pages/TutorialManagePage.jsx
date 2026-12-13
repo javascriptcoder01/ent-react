@@ -111,7 +111,10 @@ export default function TutorialManagePage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <h6 className="break-words text-base">{t.title}</h6>
-                    <Badge tone={t.status === "Active" ? "success" : "neutral"}>{t.status}</Badge>
+                    <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                      {!t.fileAvailable && <Badge tone="danger">PDF missing</Badge>}
+                      <Badge tone={t.status === "Active" ? "success" : "neutral"}>{t.status}</Badge>
+                    </span>
                   </div>
                   <p className="mt-1 line-clamp-2 text-sm">{t.description || "No description"}</p>
                   <p className="mt-2 text-xs">
@@ -143,12 +146,19 @@ export default function TutorialManagePage() {
     {
       key: "file",
       header: "PDF File",
-      render: (t) => (
-        <span className="flex items-center gap-1.5 whitespace-nowrap">
-          <i className="bx bxs-file-pdf text-lg text-danger" aria-hidden="true" />
-          {formatFileSize(t.fileSize)}
-        </span>
-      ),
+      render: (t) =>
+        t.fileAvailable ? (
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
+            <i className="bx bxs-file-pdf text-lg text-danger" aria-hidden="true" />
+            {formatFileSize(t.fileSize)}
+          </span>
+        ) : (
+          <span title="Edit this manual and upload its PDF again">
+            <Badge tone="danger">
+              <i className="bx bx-error" aria-hidden="true" /> PDF missing
+            </Badge>
+          </span>
+        ),
     },
     { key: "status", header: "Status", render: (t) => <Badge tone={t.status === "Active" ? "success" : "neutral"}>{t.status}</Badge> },
     {
@@ -204,7 +214,12 @@ export default function TutorialManagePage() {
               </span>
               <input ref={fileInput} type="file" name="file" accept="application/pdf,.pdf" className="input" onChange={(e) => setFileError(pdfFileError(e.target.files[0]))} />
               <span className={`mt-1 block text-xs ${fileError ? "text-danger" : ""}`}>
-                {fileError || (editing ? `Leave empty to keep the current PDF (${formatFileSize(editing.fileSize)}).` : `PDF only, up to ${MAX_PDF_MB} MB.`)}
+                {fileError ||
+                  (editing
+                    ? editing.fileAvailable
+                      ? `Leave empty to keep the current PDF (${formatFileSize(editing.fileSize)}).`
+                      : "The PDF of this manual is missing. Please upload it again."
+                    : `PDF only, up to ${MAX_PDF_MB} MB.`)}
               </span>
             </label>
             <div className="flex flex-wrap justify-end gap-2 md:col-span-12">

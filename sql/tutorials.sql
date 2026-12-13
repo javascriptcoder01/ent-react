@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS tutorials (
   fileName VARCHAR(255) NOT NULL,
   originalName VARCHAR(255) NULL,
   fileSize INT NOT NULL DEFAULT 0,
+  fileData LONGBLOB NULL, -- the PDF itself (sql/tutorials_file_data.sql adds it to older tables)
   sortOrder INT NOT NULL DEFAULT 0,
   status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
   createdBy VARCHAR(255) NULL,
