@@ -153,4 +153,18 @@ export const ENDPOINTS = {
     unlockMonth: "/attendance/month-lock/unlock",
     lockMonth: "/attendance/month-lock/lock",
   },
+  // routes/UserDashboard.js (own data) and routes/AdminDashboard.js (everyone)
+  dashboard: {
+    userOverview: "/user-dashboard/overview",
+    adminOverview: "/admin-dashboard/overview",
+    userRevenue: "/user-dashboard/revenue",
+    adminRevenue: "/admin-dashboard/revenue",
+  },
+  // routes/Tutorial.js — user manuals (PDF)
+  tutorials: {
+    list: "/tutorials",
+    byId: (id) => `/tutorials/${id}`,
+    file: (id) => `/tutorials/${id}/file`,
+    download: (id) => `/tutorials/${id}/download`,
+  },
 };

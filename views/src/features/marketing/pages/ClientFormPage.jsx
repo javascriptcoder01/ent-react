@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { clientApi } from "@/api/services/marketing.api";
-import Card from "@/components/common/Card";
-import FormActions from "@/components/common/FormActions";
+import Button from "@/components/common/Button";
 import Input, { Select, Textarea } from "@/components/common/Input";
 import RepeatableRows from "@/components/common/RepeatableRows";
 import StateCitySelect from "@/components/common/StateCitySelect";
@@ -15,6 +14,26 @@ import { toast } from "@/utils/toast";
 import { clientSchema } from "@/validations/commonSchemas";
 import ExistingClientCheck from "../components/ExistingClientCheck";
 import { POC_FIELDS, SERVICE_FIELDS } from "../marketing.constants";
+
+const GRID = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
+
+// Numbered section, same look as the Lead Entry Form steps
+function Section({ number, title, icon, children }) {
+  return (
+    <section className="card" aria-label={title}>
+      <div className="card-header justify-start">
+        <span className="flex size-7 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">{number}</span>
+        <h5 className="flex items-center gap-2 text-base">
+          {title}
+          {icon && <i className={`bx ${icon} text-lg text-primary`} aria-hidden="true" />}
+        </h5>
+      </div>
+      <div className="card-body">
+        <div className={`rounded-lg bg-body p-4 ${GRID}`}>{children}</div>
+      </div>
+    </section>
+  );
+}
 
 const EMPTY = {
   clientType: "individual", registrationDate: "", clientName: "", phoneNumber: "", secondaryPhone: "", email: "",
@@ -77,40 +96,62 @@ export default function ClientFormPage() {
   };
 
   return (
-    <Card title={id ? "Edit Client" : "Client Registration"}>
+    <form onSubmit={submit} noValidate className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h4 className="text-lg">{id ? "Edit Client" : "Client Registration"}</h4>
+        {id && <span className="rounded-full bg-primary-soft px-3 py-1 text-xs font-medium text-primary">Client #{id}</span>}
+      </div>
+
       {/* picking an existing client switches the form to edit mode so no duplicate is created */}
-      {!id && <ExistingClientCheck onFound={openExisting} />}
-      <form onSubmit={submit} noValidate>
-        <div className="form-grid">
-          <Select label="Client Type" required options={CLIENT_TYPES} className="md:col-span-4" {...bind("clientType")} />
-          <Input label="Registration Date" type="date" className="md:col-span-4" {...bind("registrationDate")} />
-          <Input label="Client Name" required className="md:col-span-4" {...bind("clientName")} />
-          {values.clientType === "key-account" && (
-            <RepeatableRows label="Point of Contact" addLabel="Add Contact" rows={pocs} fields={POC_FIELDS} onChange={setPocs} />
-          )}
-          <Input label="Primary Phone" required type="tel" className="md:col-span-4" {...bind("phoneNumber")} />
-          <Input label="Secondary Phone" type="tel" className="md:col-span-4" {...bind("secondaryPhone")} />
-          <Input label="Email" type="email" className="md:col-span-4" {...bind("email")} />
-          <Input label="Address Line 1" className="md:col-span-6" {...bind("address1")} />
-          <Input label="Address Line 2" className="md:col-span-6" {...bind("address2")} />
-          <StateCitySelect state={values.state} city={values.city} errors={[errors.state]} onChange={(next) => setValues((v) => ({ ...v, ...next }))} />
-          <Input label="Postal Code" className="md:col-span-3" {...bind("postalCode")} />
-          <Input label="Country" readOnly className="md:col-span-3" {...bind("country")} />
-          <Select label="Client Category" placeholder="Select" options={CLIENT_CATEGORIES} className="md:col-span-3" {...bind("clientCategory")} />
-          <Select label="Client Source" placeholder="Select Source" options={CLIENT_SOURCES} className="md:col-span-3" {...bind("clientSource")} />
-          <Select label="Preferred Contact" placeholder="Select" options={CONTACT_METHODS} className="md:col-span-3" {...bind("preferredContact")} />
-          <Select label="Preferred Time" placeholder="Any Time" options={CONTACT_TIMES} className="md:col-span-3" {...bind("preferredTime")} />
-          <Textarea label="Client Requirements" className="md:col-span-12" {...bind("clientRequirements")} />
-          <Select label="Client Status" options={CLIENT_STATUSES} className="md:col-span-4" {...bind("clientStatus")} />
-          <Select label="Priority" options={CLIENT_PRIORITIES} className="md:col-span-4" {...bind("priority")} />
-          <Input label="Client Since" type="date" className="md:col-span-4" {...bind("clientSince")} />
-          <RepeatableRows label="Previous Services" addLabel="Add Service" rows={services} fields={SERVICE_FIELDS} onChange={setServices} />
-          <Input label="GST Number" maxLength={15} className="md:col-span-6" {...bind("gstNumber")} />
-          <Input label="PAN Number" maxLength={10} className="md:col-span-6" {...bind("panNumber")} />
-          <Textarea label="Internal Notes" className="md:col-span-12" {...bind("internalNotes")} />
-        </div>
-        <FormActions saving={saving || !loaded} backTo="/marketing/clients" />
-      </form>
-    </Card>
+      {!id && (
+        <section className="rounded-lg bg-primary-soft p-5 [&>div]:mb-0">
+          <ExistingClientCheck onFound={openExisting} />
+          <p className="mt-2 text-xs">Type at least 5 characters. If the client already exists, its record opens here for editing.</p>
+        </section>
+      )}
+
+      <Section number="1" title="Client Details" icon="bx-user">
+        <Select label="Client Type" required options={CLIENT_TYPES} {...bind("clientType")} />
+        <Input label="Registration Date" type="date" {...bind("registrationDate")} />
+        <Input label="Client Name" required {...bind("clientName")} />
+        {values.clientType === "key-account" && (
+          <RepeatableRows label="Point of Contact" addLabel="Add Contact" rows={pocs} fields={POC_FIELDS} onChange={setPocs} className="col-span-full" />
+        )}
+        <Input label="Primary Phone" required type="tel" {...bind("phoneNumber")} />
+        <Input label="Secondary Phone" type="tel" {...bind("secondaryPhone")} />
+        <Input label="Email" type="email" {...bind("email")} />
+      </Section>
+
+      <Section number="2" title="Address" icon="bx-map">
+        <Input label="Address Line 1" className="xl:col-span-2" {...bind("address1")} />
+        <Input label="Address Line 2" {...bind("address2")} />
+        <StateCitySelect state={values.state} city={values.city} errors={[errors.state]} className="" onChange={(next) => setValues((v) => ({ ...v, ...next }))} />
+        <Input label="Postal Code" {...bind("postalCode")} />
+        <Input label="Country" readOnly {...bind("country")} />
+      </Section>
+
+      <Section number="3" title="Requirements & Preferences" icon="bx-message-detail">
+        <Select label="Client Category" placeholder="Select" options={CLIENT_CATEGORIES} {...bind("clientCategory")} />
+        <Select label="Client Source" placeholder="Select Source" options={CLIENT_SOURCES} {...bind("clientSource")} />
+        <Select label="Preferred Contact" placeholder="Select" options={CONTACT_METHODS} {...bind("preferredContact")} />
+        <Select label="Preferred Time" placeholder="Any Time" options={CONTACT_TIMES} {...bind("preferredTime")} />
+        <Textarea label="Client Requirements" className="col-span-full" {...bind("clientRequirements")} />
+      </Section>
+
+      <Section number="4" title="Status & Business Details" icon="bx-briefcase">
+        <Select label="Client Status" options={CLIENT_STATUSES} {...bind("clientStatus")} />
+        <Select label="Priority" options={CLIENT_PRIORITIES} {...bind("priority")} />
+        <Input label="Client Since" type="date" {...bind("clientSince")} />
+        <Input label="GST Number" maxLength={15} {...bind("gstNumber")} />
+        <Input label="PAN Number" maxLength={10} {...bind("panNumber")} />
+        <RepeatableRows label="Previous Services" addLabel="Add Service" rows={services} fields={SERVICE_FIELDS} onChange={setServices} className="col-span-full" />
+        <Textarea label="Internal Notes" className="col-span-full" {...bind("internalNotes")} />
+      </Section>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="submit" loading={saving || !loaded}>Save</Button>
+        <Button variant="outline" onClick={() => navigate("/marketing/clients")}>Cancel</Button>
+      </div>
+    </form>
   );
 }

@@ -24,6 +24,7 @@ const QUICK_ACTIONS = [
   { module: "marketing", item: "todaysfollowup", to: "/marketing/todaysfollowup", icon: "bx-phone-call", label: "Today's follow-ups" },
   { module: "management", item: "uploadfiles", to: "/uploadfiles", icon: "bx-upload", label: "Upload file" },
   { module: "hr", item: "attendance", to: "/hr/attendance/my-leaves", icon: "bx-calendar-plus", label: "Apply leave" },
+  { module: "tutorials", item: "manuals", to: "/tutorials", icon: "bx-book-open", label: "User manuals" },
 ];
 
 // kpi key -> the module item it belongs to
@@ -37,6 +38,7 @@ const DAY_STATUS = {
   week_off: { code: "WO", label: "Week off", className: "bg-body text-text" },
   holiday: { code: "H", label: "Holiday", className: "bg-primary-soft text-primary" },
   upcoming: { code: "", label: "Upcoming", className: "border border-dashed border-border text-text" },
+  not_marked: { code: "–", label: "Not marked", className: "bg-body text-text" },
 };
 const SUMMARY_TILES = [
   { key: "present", icon: "bx-check-circle", label: "Present", tone: "success" },
@@ -83,8 +85,8 @@ function WelcomeCard({ user, data, loading, canPunch, showCompanyLink }) {
         ) : (
           data?.profile && (
             <p>
-              {data.profile.designation} · {data.profile.department}
-              <span className="text-xs"> · {data.profile.employee_code}</span>
+              {[data.profile.designation, data.profile.department].filter(Boolean).join(" · ")}
+              {data.profile.employee_code && <span className="text-xs"> · {data.profile.employee_code}</span>}
             </p>
           )
         )}
@@ -167,6 +169,8 @@ export default function UserDashboardPage() {
   const visibleKpis = kpis.filter((k) => canAny(KPI_PERMISSION[k.key] ?? [SALES]));
   const followupLink = can("sales", "leads") ? "/sales/todaysfollowup" : "/marketing/todaysfollowup";
   const target = d.target;
+  // The API sends features.targets = false while no sales targets are stored: the target widget is hidden then
+  const showTarget = d.features?.targets !== false;
   const targetPct = target?.target ? (target.achieved / target.target) * 100 : 0;
 
   const assignmentColumns = [
@@ -184,7 +188,7 @@ export default function UserDashboardPage() {
       <DashboardHeader
         title="My Dashboard"
         icon="bx-home-smile"
-        subtitle={hasAny && d.period ? d.period.label : "Aapka apna overview"}
+        subtitle={hasAny && d.period ? d.period.label : "Your personal overview"}
         filters={{ ...filters, compare }}
         onChange={onChange}
         showPeriod={hasAny}
@@ -197,7 +201,7 @@ export default function UserDashboardPage() {
 
       {!hasAny ? (
         <section className="card">
-          <EmptyState icon="bx-lock-open-alt" message="Aapko abhi koi module assign nahi hua hai. Access ke liye apne admin se baat karein." />
+          <EmptyState icon="bx-lock-open-alt" message="No modules have been assigned to you yet. Please contact your administrator for access." />
         </section>
       ) : (
         <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`}>
@@ -238,6 +242,7 @@ export default function UserDashboardPage() {
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <PermissionGate module="sales" item="leads">
+              {showTarget && (
               <WidgetCard className="lg:col-span-6" title="My target vs achievement" icon="bx-target-lock" subtitle={target ? formatMonthKey(target.month) : undefined} {...state} skeleton="tiles" empty={!target?.target}>
                 {() => (
                   <div className="space-y-4">
@@ -274,8 +279,9 @@ export default function UserDashboardPage() {
                   </div>
                 )}
               </WidgetCard>
+              )}
 
-              <WidgetCard className="lg:col-span-6" title="My pipeline" icon="bx-filter-alt" subtitle={d.period?.label} action={{ to: "/sales/leads", label: "My leads" }} {...state} empty={!d.pipeline?.stages?.[0]?.count}>
+              <WidgetCard className={showTarget ? "lg:col-span-6" : "lg:col-span-12"} title="My pipeline" icon="bx-filter-alt" subtitle={d.period?.label} action={{ to: "/sales/leads", label: "My leads" }} {...state} empty={!d.pipeline?.stages?.[0]?.count}>
                 {() => (
                   <FunnelChart
                     stages={d.pipeline.stages}

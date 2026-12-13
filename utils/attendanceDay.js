@@ -2,10 +2,7 @@
 // attendance table mein sirf yahin se likha jaata hai.
 import { Op } from "sequelize";
 import { ATT_SOURCE, ATT_STATUS, DAY_TYPE, REQUEST_STATUS } from "../config/attendance.js";
-import { Attendance } from "../models/attendance.model.js";
-import { AttendanceHistory } from "../models/attendanceHistory.model.js";
-import { LeaveType } from "../models/leaveType.model.js";
-import { LeaveRequest } from "../models/leave.model.js";
+import { Attendance, AttendanceHistory, LeaveType, LeaveRequest } from "../models/attendanceSchema.js";
 import { Employee } from "../models/HrSchema.js";
 import { AttendanceError } from "./attendanceResponse.js";
 import { getHolidayDates, getSettingsBundle, toPlain } from "./attendanceData.js";

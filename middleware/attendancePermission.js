@@ -2,7 +2,7 @@
 // Existing model files import nahi karte; employees / userpermissions par seedha raw query.
 import { QueryTypes } from "sequelize";
 import { sequelize } from "../db.js";
-import { AttendancePermission } from "../models/attendancePermission.model.js";
+import { AttendancePermission } from "../models/attendanceSchema.js";
 import {
     ALL_ATT_PERMISSION_KEYS,
     DEFAULT_EMPLOYEE_PERMISSIONS,

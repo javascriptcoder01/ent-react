@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { useSearchParams } from "react-router-dom";
 import { clientApi } from "@/api/services/marketing.api";
 import { leadApi } from "@/api/services/sales.api";
@@ -28,18 +27,15 @@ const LABEL_CELL = "bg-body/70 px-4 py-2.5 text-left align-top text-xs font-semi
 const VALUE_CELL = "px-4 py-2.5 align-top break-words text-heading";
 const valueOf = (value) => (shown(value) ? value : <span className="text-text">N/A</span>);
 
-// Label / value table on a light background. wide: two label/value pairs per row from md up (one per row on phones)
-function InfoTable({ title, icon, rows, wide = false }) {
-  const pairs = [];
-  for (let i = 0; i < rows.length; i += 2) pairs.push(rows.slice(i, i + 2));
-
+// Label / value table on a light background (one pair per row)
+function InfoTable({ title, icon, rows }) {
   return (
     <section className="card overflow-hidden" aria-label={title}>
       <div className="flex items-center gap-2 border-b border-border bg-primary-soft/40 px-5 py-3.5">
         <i className={`bx ${icon} text-lg text-primary`} aria-hidden="true" />
         <h5 className="text-base">{title}</h5>
       </div>
-      <table className={`w-full table-fixed text-sm ${wide ? "md:hidden" : ""}`}>
+      <table className="w-full table-fixed text-sm">
         <tbody>
           {rows.map(([label, value]) => (
             <tr key={label} className="border-b border-border last:border-b-0">
@@ -49,29 +45,28 @@ function InfoTable({ title, icon, rows, wide = false }) {
           ))}
         </tbody>
       </table>
-      {wide && (
-        <table className="hidden w-full table-fixed text-sm md:table">
-          <colgroup>
-            <col className="w-44" />
-            <col />
-            <col className="w-44" />
-            <col />
-          </colgroup>
-          <tbody>
-            {pairs.map((pair) => (
-              <tr key={pair[0][0]} className="border-b border-border last:border-b-0">
-                {pair.map(([label, value], i) => (
-                  <Fragment key={label}>
-                    <th scope="row" className={`${LABEL_CELL} ${i ? "border-l border-border" : ""}`}>{label}</th>
-                    <td className={VALUE_CELL}>{valueOf(value)}</td>
-                  </Fragment>
-                ))}
-                {pair.length === 1 && <td colSpan={2} className="border-l border-border" />}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+    </section>
+  );
+}
+
+// Label / value cells in rows and columns: 1 column on phones, 2 / 3 / 4 as the screen grows.
+// rows: [label, value, long?]; long = takes two cells (sm and up) for longer text.
+// -mr-px / -mb-px hide the cell borders that would sit on the card's outer edge.
+function InfoGrid({ title, icon, rows }) {
+  return (
+    <section className="card overflow-hidden" aria-label={title}>
+      <div className="flex items-center gap-2 border-b border-border bg-primary-soft/40 px-5 py-3.5">
+        <i className={`bx ${icon} text-lg text-primary`} aria-hidden="true" />
+        <h5 className="text-base">{title}</h5>
+      </div>
+      <dl className="-mr-px -mb-px grid grid-cols-1 text-sm sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {rows.map(([label, value, long]) => (
+          <div key={label} className={`min-w-0 border-r border-b border-border px-4 py-3 ${long ? "sm:col-span-2" : ""}`}>
+            <dt className="text-xs font-semibold tracking-wide text-text uppercase">{label}</dt>
+            <dd className="mt-1 break-words text-heading">{valueOf(value)}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
@@ -119,8 +114,8 @@ export default function LeadTrackingPage() {
     ["Source", titleCase(lead.lead_source)],
     ["Next Follow-up", formatDateTime(lead.next_followup)],
     ["Last Follow-up", formatDateTime(lead.last_followup)],
-    ["Requirement", lead.requirement],
-    ["Additional Details", lead.additional_details],
+    ["Requirement", lead.requirement, true],
+    ["Additional Details", lead.additional_details, true],
     ["Created By", lead.createdBy],
   ];
 
@@ -180,7 +175,7 @@ export default function LeadTrackingPage() {
         </div>
       </section>
 
-      <InfoTable title="Lead Details" icon="bx-detail" rows={leadRows} wide />
+      <InfoGrid title="Lead Details" icon="bx-detail" rows={leadRows} />
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
         {client && (

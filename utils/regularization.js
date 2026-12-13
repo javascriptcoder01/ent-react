@@ -1,11 +1,7 @@
 // ================= Regularization (correction for a wrong / missed day) =================
 // Attendance rows are written only through setDayStatus, which also refunds the earlier leave.
 import { ATT_SOURCE, ATT_STATUS, DAY_TYPE, PUNCH_OUT_TYPE, REQUEST_STATUS } from "../config/attendance.js";
-import { Attendance } from "../models/attendance.model.js";
-import { AttendanceHistory } from "../models/attendanceHistory.model.js";
-import { Holiday } from "../models/holiday.model.js";
-import { LeaveRequest } from "../models/leave.model.js";
-import { AttendanceRegularization } from "../models/regularization.model.js";
+import { Attendance, AttendanceHistory, Holiday, LeaveRequest, AttendanceRegularization } from "../models/attendanceSchema.js";
 import { Employee } from "../models/HrSchema.js";
 import { AttendanceError } from "./attendanceResponse.js";
 import { getHolidayDates } from "./attendanceData.js";

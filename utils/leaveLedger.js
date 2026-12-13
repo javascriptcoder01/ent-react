@@ -5,8 +5,7 @@
 import { Transaction } from "sequelize";
 import { sequelize } from "../db.js";
 import { BALANCE_LOG_REASON } from "../config/attendance.js";
-import { LeaveBalance, LeaveBalanceLog } from "../models/leaveBalance.model.js";
-import { LeaveType } from "../models/leaveType.model.js";
+import { LeaveBalance, LeaveBalanceLog, LeaveType } from "../models/attendanceSchema.js";
 import { Employee } from "../models/HrSchema.js";
 import { AttendanceError } from "./attendanceResponse.js";
 import { getSettingsBundle } from "./attendanceData.js";

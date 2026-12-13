@@ -16,7 +16,11 @@ export const MENU = {
       vendors: { href: "/management/vendors", name: "Vendor Management" },
       hotels: { href: "/management/hotels", name: "Hotel Management" },
       permissions: { href: "/userPermissions", name: "Permissions", hidden: true },
+
       "attendance-management": { href: "/management/attendance", name: "Attendance Management" },
+
+      // Admin: upload / edit the user manual PDFs (TutorialManagePage)
+      tutorials: { href: "/management/tutorials", name: "Tutorials" },
     },
   },
   hr: {
@@ -71,6 +75,7 @@ export const MENU = {
       reports: { href: "/accounts/reports", name: "Reports" },
     },
   },
+
   rnd: {
     name: "R&D",
     icon: "bx-brain",
@@ -80,15 +85,26 @@ export const MENU = {
       "customer-feedback": { href: "/rnd/customer-feedback", name: "Customer Feedback" },
     },
   },
+
   master: {
     name: "Master",
     icon: "bx-list-ul",
     items: { "company-reg": { href: "/company-reg", name: "Companies" } },
   },
+
   admin: {
     name: "Admin",
     icon: "bxs-dashboard",
     items: { dashboard: { href: "/admin/dashboard", name: "Dashboard" } },
+  },
+
+  // Employees: read / download the user manuals (Lead Management, Client Management, ...) uploaded by the admin
+  tutorials: {
+    name: "Tutorials",
+    icon: "bx-book",
+    items: {
+      manuals: { href: "/tutorials", name: "User Manuals" },
+    },
   },
 };
 

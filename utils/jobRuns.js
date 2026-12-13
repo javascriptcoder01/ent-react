@@ -1,6 +1,6 @@
 // ================= Job runs (attendance_job_runs) =================
 // Ek job ek hi baar chale, chahe kai server ho ya nodemon restart ho.
-import { AttendanceJobRun } from "../models/attendanceSettings.model.js";
+import { AttendanceJobRun } from "../models/attendanceSchema.js";
 
 export const JOB = Object.freeze({
     DAY_CLOSE: "DAY_CLOSE", // runKey "YYYY-MM-DD"

@@ -1,7 +1,7 @@
 // ================= Leave month end =================
 // Band hone wale month se agla month kholo (carry / lapse / credit ledger khud karta hai).
 import { BALANCE_LOG_REASON } from "../config/attendance.js";
-import { LeaveBalance, LeaveBalanceLog } from "../models/leaveBalance.model.js";
+import { LeaveBalance, LeaveBalanceLog } from "../models/attendanceSchema.js";
 import { Employee } from "../models/HrSchema.js";
 import { getSettingsBundle } from "../utils/attendanceData.js";
 import { currentLedgerMonth, openMonthBalance, withEmployeeTransaction } from "../utils/leaveLedger.js";

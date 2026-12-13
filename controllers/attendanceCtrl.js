@@ -20,15 +20,16 @@ import {
     AttendanceSetting,
     AttendanceWorkingDay,
     OfficeLocation,
-} from "../models/attendanceSettings.model.js";
-import { AttendancePermission } from "../models/attendancePermission.model.js";
-import { Attendance } from "../models/attendance.model.js";
-import { AttendanceHistory } from "../models/attendanceHistory.model.js";
-import { Holiday } from "../models/holiday.model.js";
-import { LeaveType } from "../models/leaveType.model.js";
-import { LeaveBalance, LeaveBalanceLog } from "../models/leaveBalance.model.js";
-import { LeaveRequest } from "../models/leave.model.js";
-import { AttendanceRegularization } from "../models/regularization.model.js";
+    AttendancePermission,
+    Attendance,
+    AttendanceHistory,
+    Holiday,
+    LeaveType,
+    LeaveBalance,
+    LeaveBalanceLog,
+    LeaveRequest,
+    AttendanceRegularization,
+} from "../models/attendanceSchema.js";
 import { Employee } from "../models/HrSchema.js";
 import { UserPermissions } from "../models/EnT.js";
 import { AttendanceError, asyncHandler, sendSuccess } from "../utils/attendanceResponse.js";

@@ -38,8 +38,8 @@ const CAMPAIGN_STATUS = {
   scheduled: { tone: "neutral", icon: "bx-calendar", label: "Scheduled" },
 };
 
-function CampaignRows({ items, readLabel }) {
-  if (!items.length) return <p className="py-4 text-center text-xs">Abhi koi data nahi</p>;
+function CampaignRows({ items, readLabel, emptyText = "No campaigns yet." }) {
+  if (!items.length) return <p className="py-4 text-center text-xs">{emptyText}</p>;
   return (
     <ul className="space-y-4">
       {items.map((c) => {
@@ -100,7 +100,7 @@ export default function AdminDashboardPage() {
   if (!has("admin", "dashboard"))
     return (
       <section className="card">
-        <EmptyState icon="bx-lock-alt" message="Company dashboard sirf Admin permission wale users ke liye hai." />
+        <EmptyState icon="bx-lock-alt" message="The Company Dashboard is available only to users with admin permission." />
         <p className="pb-8 text-center">
           <Link to="/dashboard" className="btn btn-primary">
             <i className="bx bx-home" aria-hidden="true" /> My dashboard
@@ -152,7 +152,7 @@ export default function AdminDashboardPage() {
     <>
       <DashboardHeader
         title="Company Dashboard"
-        subtitle={d.period ? `${d.period.label}${compare && prevLabel ? ` · compared with ${prevLabel}` : ""}` : "Poori company ka overview"}
+        subtitle={d.period ? `${d.period.label}${compare && prevLabel ? ` · compared with ${prevLabel}` : ""}` : "Company-wide overview"}
         filters={{ ...filters, compare }}
         onChange={onChange}
         onRefresh={refresh}
@@ -168,7 +168,7 @@ export default function AdminDashboardPage() {
           </section>
         ) : !initial && !d.kpis?.length ? (
           <section className="card">
-            <EmptyState message="Abhi koi data nahi" />
+            <EmptyState message="No data available yet." />
           </section>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
@@ -352,7 +352,11 @@ export default function AdminDashboardPage() {
                     <h3 className="flex items-center gap-2 text-sm">
                       <i className="bx bx-envelope text-lg text-primary" aria-hidden="true" /> Email
                     </h3>
-                    <CampaignRows items={d.campaigns.email} readLabel="Opened" />
+                    <CampaignRows
+                      items={d.campaigns.email}
+                      readLabel="Opened"
+                      emptyText={d.campaigns.email_stats === false ? "Email campaign statistics are available in the Campaign List." : undefined}
+                    />
                   </div>
                   <div className="min-w-0 space-y-3">
                     <h3 className="flex items-center gap-2 text-sm">

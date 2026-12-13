@@ -51,6 +51,10 @@ const PAGES = [
   ["/sales/team", page(() => import("@/features/sales/pages/SalesTeamListPage"))],
   ["/sales/assignteam", page(() => import("@/features/sales/pages/SalesTeamFormPage"))],
   ["/sales/revenue", page(() => import("@/features/dashboard/pages/RevenueDashboardPage"))],
+
+  ["/tutorials", page(() => import("@/features/tutorials/pages/TutorialsPage"))],
+  ["/tutorials/:id", page(() => import("@/features/tutorials/pages/TutorialViewerPage"))],
+  ["/management/tutorials", page(() => import("@/features/tutorials/pages/TutorialManagePage"))],
 ];
 
 const NotFoundPage = page(() => import("@/features/dashboard/pages/NotFoundPage"));

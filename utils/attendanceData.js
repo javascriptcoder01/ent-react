@@ -2,9 +2,7 @@
 import { Op, Transaction } from "sequelize";
 import { sequelize } from "../db.js";
 import { DEFAULT_LEAVE_TYPES, DEFAULT_SETTINGS, DEFAULT_WORKING_DAYS } from "../config/attendance.js";
-import { AttendanceSetting, AttendanceWorkingDay, OfficeLocation } from "../models/attendanceSettings.model.js";
-import { LeaveType } from "../models/leaveType.model.js";
-import { Holiday } from "../models/holiday.model.js";
+import { AttendanceSetting, AttendanceWorkingDay, OfficeLocation, LeaveType, Holiday } from "../models/attendanceSchema.js";
 import { computeCutoffs } from "./attendanceTime.js";
 
 // MySQL boolean ko 0/1 deta hai -> API aur validators ke liye true/false

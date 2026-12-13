@@ -1,6 +1,6 @@
 // ================= Month lock =================
 // Mahina khatam hone ke baad regularization window bhi nikal jaye to wo lock.
-import { AttendanceJobRun } from "../models/attendanceSettings.model.js";
+import { AttendanceJobRun } from "../models/attendanceSchema.js";
 import { AttendanceError } from "./attendanceResponse.js";
 import { addDays, monthRange, todayInTz } from "./attendanceTime.js";
 import { JOB } from "./jobRuns.js";

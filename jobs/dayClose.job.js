@@ -2,8 +2,7 @@
 // Auto punch-out + jinka punch nahi hua unka din bharo. Dobara chalane par kuch nahi badalta.
 import { Op } from "sequelize";
 import { ATT_SOURCE, ATT_STATUS, DAY_TYPE, LEAVE_SOURCE, PUNCH_OUT_TYPE, REQUEST_STATUS } from "../config/attendance.js";
-import { Attendance } from "../models/attendance.model.js";
-import { LeaveRequest } from "../models/leave.model.js";
+import { Attendance, LeaveRequest } from "../models/attendanceSchema.js";
 import { Employee } from "../models/HrSchema.js";
 import { getHolidayDates, getSettingsBundle } from "../utils/attendanceData.js";
 import { evaluateDay, getDayCategory, zonedTimeToUtc } from "../utils/attendanceTime.js";

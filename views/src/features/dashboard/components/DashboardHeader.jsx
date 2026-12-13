@@ -9,8 +9,9 @@ import { PERIODS, toISODate } from "./period";
  * Page header for every dashboard: title, period filter (+ custom range), compare toggle, refresh, demo badge, last updated.
  * filters: { period, from, to, compare }   onChange(patch)
  * showPeriod=false hides the period controls (the revenue dashboard has its own filter bar).
+ * demo: show the "Demo data" badge (defaults to the global DATA_SOURCE; pass isDemo(kind) for a dashboard on the API).
  */
-export default function DashboardHeader({ title, subtitle, icon = "bxs-dashboard", filters = {}, onChange, showPeriod = true, onRefresh, loading, updatedAt, actions, children }) {
+export default function DashboardHeader({ title, subtitle, icon = "bxs-dashboard", filters = {}, onChange, showPeriod = true, demo = DATA_SOURCE === "demo", onRefresh, loading, updatedAt, actions, children }) {
   const setPeriod = (period) => {
     if (period !== "custom") return onChange({ period });
     const today = new Date();
@@ -28,7 +29,7 @@ export default function DashboardHeader({ title, subtitle, icon = "bxs-dashboard
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 text-xl">
               {title}
-              {DATA_SOURCE === "demo" && (
+              {demo && (
                 <Badge tone="warning">
                   <i className="bx bx-test-tube" aria-hidden="true" /> Demo data
                 </Badge>

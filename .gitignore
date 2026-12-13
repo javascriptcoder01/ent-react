@@ -3,3 +3,6 @@ node_modules
 views/node_modules
 views/dist
 sessions
+
+# User manual PDFs uploaded through the app (routes/Tutorial.js)
+uploads/

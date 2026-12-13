@@ -3,7 +3,7 @@ import Button from "@/components/common/Button";
 import EmptyState from "@/components/feedback/EmptyState";
 import ErrorMessage from "@/components/feedback/ErrorMessage";
 
-export const EMPTY_TEXT = "Abhi koi data nahi";
+export const EMPTY_TEXT = "No data available yet.";
 
 export function Skeleton({ className = "h-4 w-full", style }) {
   return <span className={`block animate-pulse rounded bg-border/60 ${className}`} style={style} aria-hidden="true" />;
@@ -45,7 +45,7 @@ export function WidgetSkeleton({ variant = "chart" }) {
 export function RetryState({ message, onRetry }) {
   return (
     <div className="space-y-3">
-      <ErrorMessage message={message || "Data load nahi ho paya."} />
+      <ErrorMessage message={message || "The data could not be loaded."} />
       {onRetry && (
         <Button variant="outline" size="sm" icon="bx-refresh" onClick={onRetry} aria-label="Retry loading this widget">
           Retry

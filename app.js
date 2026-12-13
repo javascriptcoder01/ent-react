@@ -14,6 +14,9 @@ import { router as Mgmt } from "./routes/Mgmt.js";
 import { router as Marketing } from "./routes/Marketing.js";
 import { router as Sales } from "./routes/Sales.js";
 import { router as Attendance } from "./routes/Attendance.js";
+import { router as UserDashboard } from "./routes/UserDashboard.js";
+import { router as AdminDashboard } from "./routes/AdminDashboard.js";
+import { router as Tutorial } from "./routes/Tutorial.js";
 import { authenticateUser } from "./middleware/authentication.js";
 import { startAttendanceJobs } from "./jobs/index.js";
 
@@ -44,6 +47,9 @@ api.use("/management", Mgmt);
 api.use("/marketing", Marketing);
 api.use("/sales", Sales);
 api.use("/attendance", Attendance);
+api.use("/user-dashboard", UserDashboard);
+api.use("/admin-dashboard", AdminDashboard);
+api.use("/tutorials", Tutorial);
 api.use((req, res, next) => next(createError(404)));
 
 app.use("/api", api);

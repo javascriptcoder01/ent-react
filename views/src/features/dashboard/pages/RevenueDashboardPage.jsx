@@ -21,7 +21,7 @@ import WidgetCard, { RetryState } from "../components/WidgetCard";
 import { eventLabel } from "../components/lists";
 import { formatAxisINR, formatCompactINR, formatDate, formatINR, formatMonthKey, formatNumber, formatPercent } from "../components/formatters";
 import { FY_MONTHS, fyLabel, fyStartYear } from "../components/period";
-import { DATA_SOURCE, useDashboardData } from "../hooks/useDashboardData";
+import { isDemo, useDashboardData } from "../hooks/useDashboardData";
 
 const CURRENT_FY = String(fyStartYear(new Date()));
 const EMPTY_FILTERS = { fy: CURRENT_FY, quarter: "", month: "", salesperson: "", event_type: "", client_type: "" };
@@ -31,6 +31,7 @@ const CLIENT_TYPE_SERIES = [
   { key: "corporate", label: "Corporate" },
   { key: "key_account", label: "Key Account" },
 ];
+const DEMO = isDemo("revenue");
 const STAGE_NOTE = "Weighted forecast = open pipeline × chance of winning (New 10%, In Progress 30%, Follow-Up 50%).";
 
 function ViewToggle({ value, onChange, options }) {
@@ -59,16 +60,16 @@ function exportCsv(d, own, userName) {
   const rows = [
     [`Scope: ${d.period.scope_label}`],
     [own ? `Only the data of ${userName}` : "All salespeople"],
-    [DATA_SOURCE === "demo" ? "DEMO DATA – not real figures" : ""],
+    [DEMO ? "DEMO DATA – not real figures" : ""],
     [],
     ...section("Summary", ["Metric", "Value", "Previous period"], d.kpis.map((k) => [k.label, k.value, k.previous ?? ""])),
     ...(own ? [] : section("Revenue by salesperson", ["Salesperson", "Deals", "Revenue (INR)", "Average deal (INR)", "% of total"], d.by_salesperson.map((r) => [r.name, r.deals, r.revenue, r.avg_deal, r.share]))),
     ...section("Top 10 clients by revenue", ["Client", "Client type", "City", "Deals", "Revenue (INR)"], d.top_clients.map((r) => [r.client, r.client_type, r.city, r.deals, r.revenue])),
     ...section("Recent won deals", ["Lead", "Client", "Event type", "Value (INR)", "Won on", ...ownerHeader], d.recent_won.map((r) => [r.lead_id, r.client, eventLabel(r.event_type), r.value, formatDate(r.won_on), ...owner(r)])),
     ...section("Pending quotations", ["Lead", "Client", "Value (INR)", "Quoted on", "Age (days)", ...ownerHeader], d.pending_quotations.rows.map((r) => [r.lead_id, r.client, r.value, formatDate(r.quoted_on), r.age_days, ...owner(r)])),
-    ...section("Overdue invoices", ["Invoice no", "Client", "Amount (INR)", "Due date", "Days overdue"], d.overdue_invoices.rows.map((r) => [r.invoice_no, r.client, r.amount, formatDate(r.due_date), r.days_overdue])),
+    ...(d.features?.invoices === false ? [] : section("Overdue invoices", ["Invoice no", "Client", "Amount (INR)", "Due date", "Days overdue"], d.overdue_invoices.rows.map((r) => [r.invoice_no, r.client, r.amount, formatDate(r.due_date), r.days_overdue]))),
   ];
-  const name = `${own ? "my-revenue" : "revenue-dashboard"}-${d.period.label.replace(/\s+/g, "")}${DATA_SOURCE === "demo" ? "-demo" : ""}.csv`;
+  const name = `${own ? "my-revenue" : "revenue-dashboard"}-${d.period.label.replace(/\s+/g, "")}${DEMO ? "-demo" : ""}.csv`;
   downloadCsv(name, [`TrVMe ${own ? "My Revenue" : "Revenue Dashboard"} – ${d.period.label}`], rows);
 }
 
@@ -88,7 +89,7 @@ export default function RevenueDashboardPage() {
   if (!canView)
     return (
       <section className="card">
-        <EmptyState icon="bx-lock-alt" message="Revenue Dashboard dekhne ki permission aapke paas nahi hai." />
+        <EmptyState icon="bx-lock-alt" message="You do not have permission to view the Revenue Dashboard." />
         <p className="pb-8 text-center">
           <Link to="/dashboard" className="btn btn-primary">
             <i className="bx bx-home" aria-hidden="true" /> My dashboard
@@ -111,6 +112,9 @@ export default function RevenueDashboardPage() {
   const initial = loading && !data;
   const state = { loading: initial, error, onRetry: refresh };
   const d = data ?? {};
+  // What the data source can show: the API has no invoice / payment / target tables yet (features.* = false)
+  const tracksInvoices = d.features ? d.features.invoices !== false : DEMO;
+  const tracksTargets = d.features ? d.features.targets !== false : DEMO;
   const hasTarget = d.monthly?.some((m) => m.target !== null);
   let runRevenue = 0;
   let runTarget = 0;
@@ -175,8 +179,9 @@ export default function RevenueDashboardPage() {
       <DashboardHeader
         title={own ? "My Revenue" : "Revenue Dashboard"}
         icon="bx-rupee"
-        subtitle={`${own ? `Sirf aapka data (${userName}) · ` : ""}${d.period ? `${d.period.scope_label} · compared with ${d.period.previous_label}` : fyLabel(filters.fy)}`}
+        subtitle={`${own ? `Your data only (${userName}) · ` : ""}${d.period ? `${d.period.scope_label} · compared with ${d.period.previous_label}` : fyLabel(filters.fy)}`}
         showPeriod={false}
+        demo={DEMO}
         onRefresh={refresh}
         loading={loading}
         updatedAt={updatedAt}
@@ -212,7 +217,7 @@ export default function RevenueDashboardPage() {
           </section>
         ) : !initial && !d.kpis?.length ? (
           <section className="card">
-            <EmptyState message="Abhi koi data nahi" />
+            <EmptyState message="No data available yet." />
           </section>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
@@ -226,11 +231,11 @@ export default function RevenueDashboardPage() {
           {/* b) revenue vs target */}
           <WidgetCard
             className="lg:col-span-12"
-            title="Revenue vs target"
+            title={tracksTargets ? "Revenue vs target" : "Booked revenue by month"}
             icon="bx-bar-chart-alt-2"
             subtitle={
               d.monthly
-                ? `${d.period.label} · booked ${formatCompactINR(fyBooked)}${hasTarget ? ` of ${formatCompactINR(fyTarget)} target (${formatPercent(fyTarget ? (fyBooked / fyTarget) * 100 : 0)})` : " · target hidden for event / client type filters"}`
+                ? `${d.period.label} · booked ${formatCompactINR(fyBooked)}${hasTarget ? ` of ${formatCompactINR(fyTarget)} target (${formatPercent(fyTarget ? (fyBooked / fyTarget) * 100 : 0)})` : tracksTargets ? " · target hidden for event / client type filters" : ""}`
                 : undefined
             }
             actions={
@@ -328,7 +333,7 @@ export default function RevenueDashboardPage() {
           )}
 
           {/* e) pipeline */}
-          <WidgetCard className="lg:col-span-6" title="Pipeline value by stage" icon="bx-filter-alt" subtitle={d.pipeline ? `Weighted forecast ${formatCompactINR(d.pipeline.weighted_forecast)}` : undefined} {...state} empty={!d.pipeline?.stages?.some((s) => s.value)}>
+          <WidgetCard className={tracksInvoices ? "lg:col-span-6" : "lg:col-span-12"} title="Pipeline value by stage" icon="bx-filter-alt" subtitle={d.pipeline ? `Weighted forecast ${formatCompactINR(d.pipeline.weighted_forecast)}` : undefined} {...state} empty={!d.pipeline?.stages?.some((s) => s.value)}>
             {() => (
               <>
                 <BarChart
@@ -346,7 +351,8 @@ export default function RevenueDashboardPage() {
             )}
           </WidgetCard>
 
-          {/* f) collections vs invoiced */}
+          {/* f) collections vs invoiced — only when invoices are tracked */}
+          {tracksInvoices && (
           <WidgetCard className="lg:col-span-6" title="Collections vs invoiced" icon="bx-transfer" subtitle={d.period?.label} {...state} empty={!d.monthly?.some((m) => m.invoiced || m.collected)}>
             {() => (
               <BarChart
@@ -367,6 +373,7 @@ export default function RevenueDashboardPage() {
               />
             )}
           </WidgetCard>
+          )}
 
           {/* g) tables */}
           <WidgetCard className="lg:col-span-6" title="Top 10 clients by revenue" icon="bx-crown" subtitle={d.period?.scope_label} {...state} skeleton="table" bodyClassName="" empty={!d.top_clients?.length}>
@@ -378,7 +385,7 @@ export default function RevenueDashboardPage() {
           </WidgetCard>
 
           <WidgetCard
-            className="lg:col-span-6"
+            className={tracksInvoices ? "lg:col-span-6" : "lg:col-span-12"}
             title="Pending quotations"
             icon="bx-file"
             subtitle={d.pending_quotations ? `${formatNumber(d.pending_quotations.count)} open · ${formatCompactINR(d.pending_quotations.total)} · oldest first` : undefined}
@@ -391,6 +398,7 @@ export default function RevenueDashboardPage() {
             {() => <DashTable columns={quoteColumns} rows={d.pending_quotations.rows} rowKey={(r) => r.lead_id} caption="Pending quotations" />}
           </WidgetCard>
 
+          {tracksInvoices && (
           <WidgetCard
             className="lg:col-span-6"
             title="Overdue invoices"
@@ -400,10 +408,11 @@ export default function RevenueDashboardPage() {
             skeleton="table"
             bodyClassName=""
             empty={!d.overdue_invoices?.rows?.length}
-            emptyText="Koi overdue invoice nahi"
+            emptyText="No overdue invoices."
           >
             {() => <DashTable columns={invoiceColumns} rows={d.overdue_invoices.rows} rowKey={(r) => r.invoice_no} initialSort={{ key: "days_overdue", dir: "desc" }} caption="Overdue invoices" />}
           </WidgetCard>
+          )}
         </div>
       </div>
     </>

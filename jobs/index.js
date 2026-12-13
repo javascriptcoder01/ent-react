@@ -1,5 +1,5 @@
 // ================= Attendance scheduler (setInterval) =================
-import { AttendanceSetting, OfficeLocation } from "../models/attendanceSettings.model.js";
+import { AttendanceSetting, OfficeLocation } from "../models/attendanceSchema.js";
 import { getSettingsBundle } from "../utils/attendanceData.js";
 import { addDays, getZonedParts } from "../utils/attendanceTime.js";
 import { claimRun, findRuns, finishRun, JOB } from "../utils/jobRuns.js";

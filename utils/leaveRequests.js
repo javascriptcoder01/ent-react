@@ -2,10 +2,7 @@
 // Balance changes go only through leaveLedger; attendance rows only through setDayStatus / clearDay.
 import { Op, fn, col } from "sequelize";
 import { ATT_PERMISSIONS, ATT_SOURCE, ATT_STATUS, DAY_TYPE, REQUEST_STATUS } from "../config/attendance.js";
-import { Attendance } from "../models/attendance.model.js";
-import { Holiday } from "../models/holiday.model.js";
-import { LeaveRequest } from "../models/leave.model.js";
-import { LeaveType } from "../models/leaveType.model.js";
+import { Attendance, Holiday, LeaveRequest, LeaveType } from "../models/attendanceSchema.js";
 import { Employee } from "../models/HrSchema.js";
 import { AttendanceError } from "./attendanceResponse.js";
 import { getHolidayDates } from "./attendanceData.js";

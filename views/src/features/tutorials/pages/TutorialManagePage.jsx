@@ -1,0 +1,181 @@
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { tutorialApi } from "@/api/services/tutorial.api";
+import Badge from "@/components/common/Badge";
+import Button from "@/components/common/Button";
+import Card from "@/components/common/Card";
+import DataTable from "@/components/common/DataTable";
+import Input, { Select, Textarea } from "@/components/common/Input";
+import { useAction } from "@/hooks/useAction";
+import { useAsync } from "@/hooks/useAsync";
+import { formatDate } from "@/utils/formatters";
+import { toast } from "@/utils/toast";
+import { formatFileSize, MANUAL_NAME_SUGGESTIONS, MAX_PDF_MB, pdfFileError, TUTORIAL_STATUSES } from "../tutorialUtils";
+
+const EMPTY_FORM = { title: "", description: "", sortOrder: "0", status: "Active" };
+
+// Admin: add / edit / delete user manuals (one PDF each). Server checks permission management.tutorials (or admin).
+export default function TutorialManagePage() {
+  const { data, loading, error, reload } = useAsync(() => tutorialApi.list({ all: true }), [], { tutorials: [], canManage: false });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editing, setEditing] = useState(null); // the manual being edited, or null when adding
+  const [fileError, setFileError] = useState("");
+  const fileInput = useRef(null);
+  const formRef = useRef(null);
+  const [run, busy] = useAction();
+
+  const set = (name) => (e) => setForm((f) => ({ ...f, [name]: e.target.value }));
+  const resetForm = () => {
+    setForm(EMPTY_FORM);
+    setEditing(null);
+    setFileError("");
+    if (fileInput.current) fileInput.current.value = "";
+  };
+
+  const startEdit = (t) => {
+    setEditing(t);
+    setForm({ title: t.title, description: t.description ?? "", sortOrder: String(t.sortOrder ?? 0), status: t.status });
+    setFileError("");
+    if (fileInput.current) fileInput.current.value = "";
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const file = fileInput.current?.files[0];
+    if (!form.title.trim()) return toast.error("Please enter the manual name.");
+    if (!editing && !file) return toast.error("Please choose a PDF file to upload.");
+    const problem = pdfFileError(file);
+    if (problem) return setFileError(problem);
+
+    const formData = new FormData();
+    Object.entries(form).forEach(([key, value]) => formData.append(key, value));
+    if (file) formData.append("file", file);
+    const saved = await run(() => (editing ? tutorialApi.update(editing.id, formData) : tutorialApi.create(formData)), {
+      success: (r) => r.message,
+      failure: "The user manual could not be saved.",
+    });
+    if (saved) {
+      resetForm();
+      reload();
+    }
+  };
+
+  const remove = async (t) => {
+    if (!window.confirm(`Delete the user manual "${t.title}"? Its PDF file will be removed as well.`)) return;
+    if (await run(() => tutorialApi.remove(t.id), { success: (r) => r.message, failure: "The user manual could not be deleted." })) {
+      if (editing?.id === t.id) resetForm();
+      reload();
+    }
+  };
+
+  const columns = [
+    { key: "sortOrder", header: "Order" },
+    {
+      key: "title",
+      header: "Manual Name",
+      render: (t) => (
+        <div className="min-w-0">
+          <p className="font-medium text-heading">{t.title}</p>
+          {t.description && <p className="line-clamp-1 text-xs">{t.description}</p>}
+        </div>
+      ),
+    },
+    {
+      key: "file",
+      header: "PDF File",
+      render: (t) => (
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
+          <i className="bx bxs-file-pdf text-lg text-danger" aria-hidden="true" />
+          {formatFileSize(t.fileSize)}
+        </span>
+      ),
+    },
+    { key: "status", header: "Status", render: (t) => <Badge tone={t.status === "Active" ? "success" : "neutral"}>{t.status}</Badge> },
+    {
+      key: "updatedAt",
+      header: "Last Updated",
+      render: (t) => (
+        <span className="whitespace-nowrap">
+          {formatDate(t.updatedAt)}
+          {t.updatedBy && <span className="block text-xs">by {t.updatedBy}</span>}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (t) => (
+        <div className="flex gap-1">
+          <Link className="btn btn-icon" to={`/tutorials/${t.id}`} title="Preview" aria-label={`Preview ${t.title}`}>
+            <i className="bx bx-show" aria-hidden="true" />
+          </Link>
+          <a className="btn btn-icon" href={tutorialApi.downloadUrl(t.id)} title="Download PDF" aria-label={`Download ${t.title}`}>
+            <i className="bx bx-download" aria-hidden="true" />
+          </a>
+          <Button variant="icon" icon="bx-edit" title="Edit" aria-label={`Edit ${t.title}`} disabled={busy} onClick={() => startEdit(t)} />
+          <Button variant="icon" icon="bx-trash" title="Delete" aria-label={`Delete ${t.title}`} disabled={busy} onClick={() => remove(t)} />
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <div ref={formRef}>
+        <Card
+          title={editing ? `Edit User Manual: ${editing.title}` : "Add User Manual"}
+          actions={
+            <Link to="/tutorials" className="btn btn-outline">
+              <i className="bx bx-book-open" aria-hidden="true" /> View as employee
+            </Link>
+          }
+        >
+          <form onSubmit={submit} className="form-grid" noValidate>
+            <Input
+              className="md:col-span-6"
+              label="Manual Name"
+              required
+              maxLength={150}
+              list="manual-name-suggestions"
+              placeholder="e.g. Lead Management"
+              value={form.title}
+              onChange={set("title")}
+            />
+            <datalist id="manual-name-suggestions">
+              {MANUAL_NAME_SUGGESTIONS.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+            <Input className="md:col-span-2" label="Display Order" type="number" min={0} max={9999} value={form.sortOrder} onChange={set("sortOrder")} />
+            <Select className="md:col-span-4" label="Status" options={TUTORIAL_STATUSES} value={form.status} onChange={set("status")} />
+            <Textarea className="md:col-span-12" label="Description" maxLength={500} placeholder="What employees will learn from this manual (optional)" value={form.description} onChange={set("description")} />
+            <label className="block md:col-span-12">
+              <span className="label">
+                PDF File {!editing && <span className="text-danger">*</span>}
+              </span>
+              <input ref={fileInput} type="file" name="file" accept="application/pdf,.pdf" className="input" onChange={(e) => setFileError(pdfFileError(e.target.files[0]))} />
+              <span className={`mt-1 block text-xs ${fileError ? "text-danger" : ""}`}>
+                {fileError || (editing ? `Leave empty to keep the current PDF (${formatFileSize(editing.fileSize)}).` : `PDF only, up to ${MAX_PDF_MB} MB.`)}
+              </span>
+            </label>
+            <div className="flex flex-wrap justify-end gap-2 md:col-span-12">
+              {editing && (
+                <Button variant="outline" onClick={resetForm} disabled={busy}>
+                  Cancel
+                </Button>
+              )}
+              <Button type="submit" icon={editing ? "bx-save" : "bx-upload"} loading={busy}>
+                {editing ? "Save Changes" : "Upload Manual"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      </div>
+
+      <Card title="User Manuals" bodyClassName="">
+        <DataTable columns={columns} rows={data.tutorials} loading={loading} error={error} pageSize={10} emptyText="No user manuals uploaded yet" />
+      </Card>
+    </>
+  );
+}
