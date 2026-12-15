@@ -51,7 +51,7 @@ export default function LedgerDashboard({ version, parties, onOpenParty }) {
       header: "Actions",
       render: (p) => (
         <div className="flex gap-1">
-          <Button variant="icon" icon="bx-trash" title="Delete" aria-label={`Delete party ${p.name}`} onClick={() => handleDeleteParty(p)} />
+          <Button variant="icon" icon="bx-trash" title="Delete" className="hover:bg-red-50! hover:text-red-600! focus-visible:text-red-600!" aria-label={`Delete party ${p.name}`} onClick={() => handleDeleteParty(p)} />
         </div>
       ),
     },
