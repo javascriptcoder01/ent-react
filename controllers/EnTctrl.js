@@ -170,37 +170,30 @@ export const logout = async (req, res) => {
 };
 
 export const addDepartment = async (req, res) => {
-    console.log(req.body)
-    const { dept } = req.body;
-    const appId = req.user?.app_id; // Get app_id from session
+    console.log("addDept body:", req.body); // remove after testing
+    const appId = req.user?.app_id;
 
-    // Check if appId is available (allow 0 but reject null or undefined)
     if (appId === null || appId === undefined) {
         return res.status(400).send({ msg: "Please login" });
     }
 
-    // Validate if specialty name is provided
-    if (!dept) {
+    const name = String(req.body?.dept ?? "").trim().replace(/\s+/g, " ");
+    if (!name) {
         return res.status(400).json({ message: "Department is required" });
+    }
+    if (name.length > 100) {
+        return res.status(400).json({ message: "Department name cannot be longer than 100 characters" });
     }
 
     try {
-        // Check if the specialization already exists for the clinic
         const existingDepartment = await Department.findOne({
-            where: { name: dept, app_id: appId },
+            where: { name, app_id: appId },
         });
-
         if (existingDepartment) {
-            return res
-                .status(400)
-                .json({ message: "Department already exists for this clinic" });
+            return res.status(400).json({ message: "Department already exists" });
         }
 
-        // Create new specialty if it doesn't exist
-        const newDepartment = await Department.create({
-            name: dept,
-            app_id: appId,
-        });
+        const newDepartment = await Department.create({ name, app_id: appId });
         res.status(200).json({
             message: "Department added successfully",
             dept: newDepartment,
