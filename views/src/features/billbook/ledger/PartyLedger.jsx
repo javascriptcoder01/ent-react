@@ -8,14 +8,37 @@ import EmptyState from "@/components/feedback/EmptyState";
 import ErrorMessage from "@/components/feedback/ErrorMessage";
 import { useAsync } from "@/hooks/useAsync";
 import { formatDay, formatRupee } from "@/utils/billbook";
+import { useState } from "react";
 import { SECTION_HEADER } from "./ledger.constants";
 import { Cash, DueCell, EntryAmount, EntryDetails, MoneyCard, PartyStatus, TypeChip } from "./LedgerBits";
+import ModeDetailsModal, { MODE_OPTIONS, modeLabel } from "./ModeDetailsModal";
 
 // Gradient strip on top of a grid card, by entry type
 const CARD_STRIP = { PAYMENT_IN: "from-blue-600 to-indigo-500", EXPENSE: "from-[#b7410e] to-orange-400", REFUND: "from-red-600 to-rose-400" };
 
-// One ledger entry as a card (grid view): type, date, details, amount, and the running balances after it
-function EntryCard({ entry: e, onEdit, onVoid }) {
+const MODE_SELECT = "w-full min-w-[7rem] rounded-lg border border-border bg-white px-2 py-1.5 text-sm text-heading focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200";
+
+// Mode dropdown shown on every entry (table row and grid card).
+// Voided entries show the saved mode as plain text.
+function ModeCell({ entry: e, mode, hasDetails, onChange, onEditDetails }) {
+  if (e.is_void) return <span>{modeLabel(mode)}</span>;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <select className={MODE_SELECT} value={mode} onChange={(ev) => onChange(e, ev.target.value)} aria-label={`Mode for entry of ${formatDay(e.entry_date)}`}>
+        {MODE_OPTIONS.map((m) => (
+          <option key={m.value} value={m.value}>{m.label}</option>
+        ))}
+      </select>
+      {mode !== "CASH" && (
+        <button type="button" className="self-start text-xs text-indigo-700 underline" onClick={() => onEditDetails(e, mode)}>
+          {hasDetails ? "View / edit details" : "Add details"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function EntryCard({ entry: e, modeProps, onEdit, onVoid }) {
   return (
     <article className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${e.is_void ? "opacity-60" : ""}`}>
       <span className={`h-1.5 bg-linear-to-r ${e.is_void ? "from-slate-300 to-slate-200" : CARD_STRIP[e.type]}`} aria-hidden="true" />
@@ -27,6 +50,10 @@ function EntryCard({ entry: e, onEdit, onVoid }) {
       </div>
       <div className="flex-1 px-4 py-3">
         <EntryDetails entry={e} showParty={false} />
+        <div className="mt-2">
+          <p className="mb-1 text-xs tracking-wide uppercase">Mode</p>
+          <ModeCell entry={e} {...modeProps(e)} />
+        </div>
         <p className="mt-2 text-xl font-bold">
           <EntryAmount entry={e} />
         </p>
@@ -51,17 +78,46 @@ function EntryCard({ entry: e, onEdit, onVoid }) {
   );
 }
 
-// One party: summary cards, date-wise ledger (list or grid) with running balance due and cash position, statement export
-// Payment Received / Expense come from the buttons above the section, which preselect this party.
 export default function PartyLedger({ version, parties, partyId, onSelect, onEditParty, onEditEntry, onVoid }) {
   const { data, loading, error } = useAsync(() => (partyId ? ledgerApi.partyLedger(partyId) : Promise.resolve(null)), [partyId, version]);
-  const [view, setView] = useViewMode("ledger.party.view"); // List by default, the choice is remembered
+  const [view, setView] = useViewMode("ledger.party.view");
   const party = data?.party;
+
+  // --- Payment mode (UI only; API will be wired later) ---------------------
+  // Local state keyed by entry id: { [id]: { mode, details } }.
+  // Falls back to entry.mode / entry.mode_details once the API returns them.
+  const [modes, setModes] = useState({});
+  const [pending, setPending] = useState(null); // { entry, mode } while the modal is open
+
+  const getMode = (e) => modes[e.id]?.mode ?? e.mode ?? "CASH";
+  const getDetails = (e) => modes[e.id]?.details ?? e.mode_details ?? {};
+
+  const handleModeChange = (e, next) => {
+    if (next === "CASH") {
+      // Cash: no modal, clear any previous details
+      setModes((m) => ({ ...m, [e.id]: { mode: "CASH", details: {} } }));
+    } else {
+      // The dropdown stays on the old value until the modal is saved
+      setPending({ entry: e, mode: next });
+    }
+  };
+  const openDetails = (e, mode) => setPending({ entry: e, mode });
+  const saveDetails = (details) => {
+    setModes((m) => ({ ...m, [pending.entry.id]: { mode: pending.mode, details } }));
+    setPending(null);
+  };
+  const modeProps = (e) => ({
+    mode: getMode(e),
+    hasDetails: Object.keys(getDetails(e)).length > 0,
+    onChange: handleModeChange,
+    onEditDetails: openDetails,
+  });
 
   const columns = [
     { key: "entry_date", header: "Date", render: (e) => <span className="whitespace-nowrap">{formatDay(e.entry_date)}</span> },
     { key: "type", header: "Type", render: (e) => <TypeChip type={e.type} /> },
     { key: "details", header: "Details", render: (e) => <EntryDetails entry={e} showParty={false} /> },
+    { key: "mode", header: "Mode", render: (e) => <ModeCell entry={e} {...modeProps(e)} /> },
     { key: "amount", header: "Amount", className: "text-right", render: (e) => <EntryAmount entry={e} /> },
     { key: "due", header: "Balance due", className: "text-right", render: (e) => (e.is_void ? "—" : <DueCell due={e.balance_due} advance={e.advance} />) },
     { key: "cash", header: "Cash position", className: "text-right", render: (e) => (e.is_void ? "—" : <Cash value={e.cash_position} />) },
@@ -130,7 +186,7 @@ export default function PartyLedger({ version, parties, partyId, onSelect, onEdi
               data.ledger.length ? (
                 <div className="grid grid-cols-1 gap-4 bg-linear-to-b from-slate-50/60 to-white p-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Ledger cards">
                   {data.ledger.map((e) => (
-                    <EntryCard key={e.id} entry={e} onEdit={onEditEntry} onVoid={onVoid} />
+                    <EntryCard key={e.id} entry={e} modeProps={modeProps} onEdit={onEditEntry} onVoid={onVoid} />
                   ))}
                 </div>
               ) : (
@@ -142,6 +198,16 @@ export default function PartyLedger({ version, parties, partyId, onSelect, onEdi
           </section>
         </>
       ) : null}
+
+      {pending && (
+        <ModeDetailsModal
+          key={`${pending.entry.id}-${pending.mode}`}
+          mode={pending.mode}
+          initial={getMode(pending.entry) === pending.mode ? getDetails(pending.entry) : {}}
+          onSave={saveDetails}
+          onCancel={() => setPending(null)}
+        />
+      )}
     </div>
   );
 }
