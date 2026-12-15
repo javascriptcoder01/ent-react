@@ -28,6 +28,8 @@ const PAGES = [
   ["/management/vendors", page(() => import("@/features/management/pages/VendorListPage"))],
   ["/management/add-vendor", page(() => import("@/features/management/pages/VendorFormPage"))],
   ["/management/attendance/:section?", page(() => import("@/features/attendance/pages/AttendanceManagementPage"))],
+  ["/management/billbook", page(() => import("@/features/billbook/pages/BillBookPage"))],
+  ["/management/daily-expenses", page(() => import("@/features/billbook/pages/DailyExpensesPage"))],
 
   ["/marketing/clients", page(() => import("@/features/marketing/pages/ClientListPage"))],
   ["/marketing/add-client", page(() => import("@/features/marketing/pages/ClientFormPage"))],

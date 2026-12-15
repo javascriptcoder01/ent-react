@@ -5,15 +5,25 @@ import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import DataTable from "@/components/common/DataTable";
 import IconLink from "@/components/common/IconLink";
+import InlineSelect from "@/components/common/InlineSelect";
 import Input from "@/components/common/Input";
 import Loader from "@/components/common/Loader";
 import Pagination from "@/components/common/Pagination";
 import ViewToggle, { useViewMode } from "@/components/common/ViewToggle";
 import EmptyState from "@/components/feedback/EmptyState";
 import ErrorMessage from "@/components/feedback/ErrorMessage";
+import { userApi } from "@/api/services/user.api";
+import { selectUser } from "@/features/auth/authSelectors";
+import { userActions } from "@/features/users/userSlice";
+import { useAppDispatch } from "@/hooks/useAppDispatch";
+import { useAppSelector } from "@/hooks/useAppSelector";
 import { useEmployees } from "@/hooks/useEmployees";
 
 const CARDS_PER_PAGE = 12;
+const STATUS_OPTIONS = [
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
 const photo = (e) => (e.empImage ? `/MyUploads/${e.empImage}` : "/images/5.png");
 
 function CardRow({ icon, label, children }) {
@@ -30,6 +40,8 @@ function CardRow({ icon, label, children }) {
 
 export default function EmployeeListPage() {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
+  const me = useAppSelector(selectUser);
   const { employees, loading, error } = useEmployees();
   const [search, setSearch] = useState("");
   const [view, setView] = useViewMode("employees.view");
@@ -41,6 +53,25 @@ export default function EmployeeListPage() {
   const totalCardPages = Math.max(1, Math.ceil(rows.length / CARDS_PER_PAGE));
   const currentCardPage = Math.min(cardPage, totalCardPages);
   const visibleCards = rows.slice((currentCardPage - 1) * CARDS_PER_PAGE, currentCardPage * CARDS_PER_PAGE);
+
+  // Active / Inactive select: saves at once, rolls back if the server refuses. Your own status cannot be changed.
+  const statusSelect = (e) => (
+    <span title={e.id === me?.id ? "You cannot change your own status" : undefined}>
+      <InlineSelect
+        label={`Status of ${e.name}`}
+        value={e.status ? "active" : "inactive"}
+        options={STATUS_OPTIONS}
+        disabled={e.id === me?.id}
+        success={(r) => r.message}
+        onSave={async (value) => {
+          const result = await userApi.setStatus(e.id, value === "active");
+          dispatch(userActions.employeeStatusChanged({ id: e.id, status: value === "active" }));
+          return result;
+        }}
+        style={(value) => ({ color: value === "active" ? "var(--color-success)" : "var(--color-danger)" })}
+      />
+    </span>
+  );
 
   const columns = [
     { key: "id", header: "Emp Id" },
@@ -60,7 +91,7 @@ export default function EmployeeListPage() {
     { key: "email", header: "E-mail", render: (e) => e.email || "N/A" },
     { key: "dept", header: "Department", render: (e) => e.dept || "N/A" },
     { key: "shiftTimming", header: "Shift", render: (e) => e.shiftTimming || "N/A" },
-    { key: "status", header: "Status", render: (e) => (e.status ? "Active" : "Inactive") },
+    { key: "status", header: "Status", render: statusSelect },
     { key: "actions", header: "Actions", render: (e) => <IconLink to={`/hr/add-employee?id=${e.id}`} icon="bx-edit" label="Edit employee" /> },
   ];
 
@@ -96,6 +127,7 @@ export default function EmployeeListPage() {
                   <CardRow icon="bx-time-five" label="Shift">{e.shiftTimming}</CardRow>
                 </div>
                 <div className="grid grid-cols-2 gap-2 border-t border-border bg-body/50 px-4 py-3">
+                  <div className="col-span-2 min-w-0 [&_select]:w-full [&_select]:min-w-0">{statusSelect(e)}</div>
                   <Link to={`/hr/teamwork?id=${e.id}`} className="btn btn-label btn-sm" aria-label={`Track work of ${e.name}`}>
                     <i className="bx bx-map" aria-hidden="true" /> Work
                   </Link>

@@ -17,6 +17,11 @@ const userSlice = createSlice({
       state.loading = false;
       state.error = payload;
     },
+    // After PUT /hr/update-employee-status/:id: update that one employee in the list (no reload, no flicker)
+    employeeStatusChanged: (state, { payload: { id, status } }) => {
+      const employee = state.items.find((e) => e.id === id);
+      if (employee) employee.status = status;
+    },
   },
 });
 

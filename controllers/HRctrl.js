@@ -1,4 +1,5 @@
 import { Employee, EmployeeExtra } from "../models/HrSchema.js";
+import { UserTokens } from "../models/EnT.js";
 import path from "path";
 import bcrypt from "bcryptjs";
 import { Lead, LeadInteraction } from "../models/SalesSchema.js";
@@ -497,3 +498,61 @@ export const saveOrUpdateExtra = async (req, res) => {
   }
 };
 
+
+// ================= Employee status (Active / Inactive) =================
+// PUT /hr/update-employee-status/:id  { status: true | false }   (also accepts "Active" / "Inactive", 1 / 0)
+// - Login already allows only active employees (EnTctrl.login), so an inactive employee cannot sign in again.
+// - Making someone inactive also removes their saved sessions (usertokens), so the open session ends on the next page load.
+// - Nobody can change their own status (no accidental lock-out), and only a master admin can change a master admin.
+const STATUS_VALUES = { true: true, 1: true, active: true, false: false, 0: false, inactive: false };
+
+export const updateEmployeeStatus = async (req, res) => {
+  try {
+    const appId = req.user?.app_id;
+    if (!appId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: Please log in" });
+    }
+
+    const empId = Number(req.params.id);
+    if (!Number.isInteger(empId) || empId < 1) {
+      return res.status(400).json({ success: false, message: "Invalid employee id." });
+    }
+
+    const status = STATUS_VALUES[String(req.body?.status ?? "").trim().toLowerCase()];
+    if (status === undefined) {
+      return res.status(400).json({ success: false, message: "Status must be Active or Inactive." });
+    }
+
+    if (empId === Number(req.user.id)) {
+      return res.status(400).json({ success: false, message: "You cannot change your own status." });
+    }
+
+    const employee = await Employee.findOne({ where: { id: empId, app_id: appId } });
+    if (!employee) {
+      return res.status(404).json({ success: false, message: "Employee not found" });
+    }
+
+    if (Number(employee.master) === 1) {
+      const me = await Employee.findOne({ where: { id: req.user.id, app_id: appId }, attributes: ["master"] });
+      if (Number(me?.master) !== 1) {
+        return res.status(403).json({ success: false, message: "Only a master admin can change the status of a master admin." });
+      }
+    }
+
+    if (Boolean(employee.status) === status) {
+      return res.status(200).json({ success: true, message: `${employee.name} is already ${status ? "active" : "inactive"}.`, employee: { id: employee.id, status } });
+    }
+
+    await Employee.update({ status }, { where: { id: empId, app_id: appId } });
+    if (!status) await UserTokens.destroy({ where: { username: employee.username } }); // sign the employee out
+
+    return res.status(200).json({
+      success: true,
+      message: status ? `${employee.name} is active again and can log in.` : `${employee.name} is now inactive and can no longer log in.`,
+      employee: { id: employee.id, status },
+    });
+  } catch (error) {
+    console.error("Error updating employee status:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};

@@ -18,9 +18,12 @@ export const MENU = {
       permissions: { href: "/userPermissions", name: "Permissions", hidden: true },
 
       "attendance-management": { href: "/management/attendance", name: "Attendance Management" },
+      billbook: { href: "/management/billbook", name: "Bill Book Management" },
+      // Personal ledger of party deals and daily expenses (the server allows master admins only)
+      "daily-expenses": { href: "/management/daily-expenses", name: "Daily Expenses Management" },
 
       // Admin: upload / edit the user manual PDFs (TutorialManagePage)
-      tutorials: { href: "/management/tutorials", name: "Tutorials" },
+      tutorials: { href: "/management/tutorials", name: "Tutorials Management" },
     },
   },
   hr: {

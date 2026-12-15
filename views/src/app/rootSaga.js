@@ -4,7 +4,8 @@ import userSaga from "@/features/users/userSaga";
 import lookupSaga from "@/features/lookups/lookupSaga";
 import whatsappSaga from "../features/whatsapp/whatsappSaga";
 import attendanceSaga from "@/features/attendance/attendanceSaga";
+import billbookSaga from "@/features/billbook/billbookSaga";
 
 export default function* rootSaga() {
-  yield all([fork(authSaga), fork(userSaga), fork(lookupSaga), fork(whatsappSaga), fork(attendanceSaga),]);
+  yield all([fork(authSaga), fork(userSaga), fork(lookupSaga), fork(whatsappSaga), fork(attendanceSaga), fork(billbookSaga),]);
 }

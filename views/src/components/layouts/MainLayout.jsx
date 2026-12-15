@@ -21,7 +21,7 @@ export default function MainLayout() {
             </div>
           </Suspense>
         </main>
-        <footer className="no-print px-6 py-4 text-center text-xs">© {new Date().getFullYear()}, made with ❤️ by Aryan</footer>
+        <footer className="no-print px-6 py-4 text-center text-xs">© {new Date().getFullYear()}, Made ❤️ by Ananta Group Pvt. Ltd.</footer>
       </div>
     </div>
   );
