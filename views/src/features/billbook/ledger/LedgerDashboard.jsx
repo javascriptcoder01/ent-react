@@ -22,6 +22,11 @@ export default function LedgerDashboard({ version, parties, onOpenParty }) {
   const set = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
   const c = data?.cards;
 
+  // TODO: wire up the party Delete API (UI only for now).
+  const handleDeleteParty = (party) => {
+    void party;
+  };
+
   const partyColumns = [
     { key: "name", header: "Party", render: (p) => <button type="button" className="text-left font-medium text-primary hover:underline" onClick={() => onOpenParty(p.id)}>{p.name}</button> },
     { key: "status", header: "Status", render: (p) => <PartyStatus status={p.status} /> },
@@ -39,6 +44,15 @@ export default function LedgerDashboard({ version, parties, onOpenParty }) {
           {formatRupee(p.margin)}
           <span className="block text-xs">{p.marginLabel}</span>
         </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (p) => (
+        <div className="flex gap-1">
+          <Button variant="icon" icon="bx-trash" title="Delete" aria-label={`Delete party ${p.name}`} onClick={() => handleDeleteParty(p)} />
+        </div>
       ),
     },
   ];
