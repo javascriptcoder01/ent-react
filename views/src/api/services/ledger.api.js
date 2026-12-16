@@ -19,6 +19,17 @@ export const ledgerApi = {
   saveEntry: (id, body, requestId) => (id ? apiClient.put(E.entry(id), body, once(requestId)) : apiClient.post(E.entries, body, once(requestId))),
   voidEntry: (id, body, requestId) => apiClient.post(E.voidEntry(id), body, once(requestId)),
 
+  // Payment mode of an entry (Cash / NEFT / Cheque / UPI). Sent as multipart because UPI can carry a receipt file.
+  saveEntryMode: (id, { mode, details, receiptFile, removeReceipt }, requestId) => {
+    const form = new FormData();
+    form.append("mode", mode);
+    form.append("details", JSON.stringify(details ?? {}));
+    if (receiptFile) form.append("receipt", receiptFile);
+    if (removeReceipt) form.append("remove_receipt", "true");
+    return apiClient.put(E.entryMode(id), form, once(requestId));
+  },
+  receiptUrl: (id) => downloadUrl(E.receipt(id), {}),
+
   expenseNames: (q) => apiClient.get(E.expenseNames, q ? { q } : undefined).then((d) => d.names ?? []),
   activity: (params) => apiClient.get(E.activity, params),
 };

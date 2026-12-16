@@ -1,12 +1,10 @@
 // ================= Bill Book: personal Daily Ledger =================
-// Private to master admins (employees.master = 1): enforced here by requireLedgerOwner on every route.
-// Figures always come from the non-voided entries through utils/ledgerCalc.js. Entries are never deleted: they are voided.
-// Every add, edit, void and deal / status change is written to ledger_activity_logs.
+
 import moment from "moment";
 import { fn, col, Op, UniqueConstraintError } from "sequelize";
 import * as XLSX from "xlsx";
 import { sequelize } from "../db.js";
-import { LedgerActivityLog, LedgerEntry, LedgerExpenseName, LedgerParty } from "../models/BillBookLedgerSchema.js";
+import { LedgerActivityLog, LedgerEntry, LedgerEntryReceipt, LedgerExpenseName, LedgerParty } from "../models/BillBookLedgerSchema.js";
 import { loadUserPermissions } from "../utils/dashboardAccess.js";
 import { partyFigures, runningLedger, sumMoney } from "../utils/ledgerCalc.js";
 import { htmlToPdf } from "../utils/pdf.js";
@@ -182,6 +180,8 @@ const entryJson = (e, partyName) => {
     paid_to: d.paid_to,
     amount: toMoney(d.amount),
     entry_date: d.entry_date,
+    mode: d.payment_mode ?? "CASH", // entries saved before the Mode column are Cash
+    mode_details: d.mode_details ?? null,
     is_void: Boolean(d.is_void),
     voided_by: d.voided_by,
     voided_at: d.voided_at,
@@ -199,6 +199,72 @@ async function rememberExpenseName(appId, name, transaction) {
   });
   if (!created) await row.update({ use_count: row.use_count + 1, last_used_at: new Date() }, { transaction });
 }
+
+// ---------- Payment mode (Cash / NEFT / Cheque / UPI) ----------
+// Every detail is optional: a mode can be saved with nothing filled in. A format check runs only on what was entered.
+export const MAX_RECEIPT_MB = 5;
+const MODES = ["CASH", "NEFT", "CHEQUE", "UPI"];
+const ACCOUNT_TYPES = ["Savings", "Current", "Other"];
+const UPI_SOURCES = ["GPay", "PhonePe", "Paytm", "QR Code"];
+const remarkRule = (v) => (v.length <= 500 ? null : "Remark can be at most 500 characters long.");
+const MODE_RULES = {
+  NEFT: {
+    account_number: (v) => (/^\d{6,20}$/.test(v) ? null : "Account number must be 6 to 20 digits."),
+    ifsc_code: (v) => (/^[A-Z]{4}0[A-Z0-9]{6}$/.test(v) ? null : "IFSC code must be 11 characters, for example HDFC0001234."),
+    account_type: (v) => (ACCOUNT_TYPES.includes(v) ? null : `A/C type must be one of: ${ACCOUNT_TYPES.join(", ")}.`),
+    remark: remarkRule,
+  },
+  CHEQUE: {
+    cheque_number: (v) => (/^\d{7}$/.test(v) ? null : "Cheque number must be 7 digits."),
+    cheque_date: (v) => (moment(v, DATE, true).isValid() ? null : "Cheque date must be a valid date."), // post-dated cheques are fine
+    remark: remarkRule,
+  },
+  UPI: {
+    source: (v) => (UPI_SOURCES.includes(v) ? null : `Source must be one of: ${UPI_SOURCES.join(", ")}.`),
+    utr_reference: (v) => (v.length <= 50 ? null : "UTR / UPI reference can be at most 50 characters long."),
+    remark: remarkRule,
+  },
+};
+
+/** Keeps only the known fields of the mode, trims them, drops empty ones and checks the format of the rest. Cash has no details. */
+function cleanModeDetails(mode, raw) {
+  const rules = MODE_RULES[mode];
+  if (!rules) return {};
+  let input = raw;
+  if (typeof input === "string") {
+    try {
+      input = input.trim() ? JSON.parse(input) : {};
+    } catch {
+      throw new LedgerError("The mode details are not valid.");
+    }
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {};
+  const out = {};
+  for (const [key, check] of Object.entries(rules)) {
+    let value = text(input[key]);
+    if (!value) continue;
+    if (key === "ifsc_code") value = value.toUpperCase();
+    const problem = check(value);
+    if (problem) throw new LedgerError(problem);
+    out[key] = value;
+  }
+  return out;
+}
+
+/** The receipt is checked by its first bytes, not by the name or type the browser sent. */
+function receiptMime(file) {
+  const b = file.buffer;
+  if (file.size > MAX_RECEIPT_MB * 1024 * 1024) throw new LedgerError(`The receipt is too large. The maximum size is ${MAX_RECEIPT_MB} MB.`);
+  if (b?.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b?.length > 5 && b.subarray(0, 5).toString("latin1") === "%PDF-") return "application/pdf";
+  throw new LedgerError("Only JPEG, JPG or PDF files are allowed.");
+}
+
+// "account_number: 1234, receipt: slip.pdf" — readable text for the activity log
+const detailsText = (d) =>
+  Object.entries(d ?? {})
+    .map(([k, v]) => `${k}: ${k === "receipt" ? v?.name : v}`)
+    .join(", ") || null;
 
 // =====================================================================
 // Handlers
@@ -317,7 +383,7 @@ export const createEntry = async (req, res) => {
     const appId = req.user.app_id;
     const fields = await readEntry(req);
     const entry = await sequelize.transaction(async (transaction) => {
-      const created = await LedgerEntry.create({ ...fields, app_id: appId, created_by: req.user.username, updated_by: req.user.username }, { transaction });
+      const created = await LedgerEntry.create({ ...fields, payment_mode: "CASH", app_id: appId, created_by: req.user.username, updated_by: req.user.username }, { transaction });
       if (fields.expense_name) await rememberExpenseName(appId, fields.expense_name, transaction);
       await writeLog(req, { entity: "ENTRY", entityId: created.id, partyId: fields.party_id, action: "CREATE", changes: changeSet(null, fields, ENTRY_FIELDS) }, transaction);
       return created;
@@ -365,6 +431,74 @@ export const voidEntry = async (req, res) => {
     return res.status(200).json({ success: true, message: "Entry voided. It no longer counts in any total." });
   } catch (error) {
     return handleError(res, error, "void entry");
+  }
+};
+
+// PUT /ledger/entries/:id/mode  (multipart/form-data: mode, details = JSON text, receipt = file, remove_receipt = "true")
+// Sets the payment mode of an entry, old or new. Only the mode fields change; amount, date and the rest stay as they are.
+export const setEntryMode = async (req, res) => {
+  try {
+    const appId = req.user.app_id;
+    const entry = await LedgerEntry.findOne({ where: { id: idOf(req.params.id, "entry"), app_id: appId } });
+    if (!entry) throw new LedgerError("Entry not found.", 404);
+    if (entry.is_void) throw new LedgerError("A voided entry cannot be edited.");
+
+    const body = req.body ?? {};
+    const mode = oneOf(text(body.mode).toUpperCase(), MODES, "Mode");
+    const details = cleanModeDetails(mode, body.details);
+    const file = req.file ?? null;
+    if (file && mode !== "UPI") throw new LedgerError("A receipt can be uploaded only for UPI.");
+    const mime = file ? receiptMime(file) : null;
+    const removeReceipt = String(body.remove_receipt) === "true";
+    const before = entry.toJSON();
+    const beforeMode = before.payment_mode ?? "CASH";
+
+    const stored = await sequelize.transaction(async (transaction) => {
+      const where = { entry_id: entry.id, app_id: appId };
+      let receipt = await LedgerEntryReceipt.findOne({ where, transaction });
+      const previousName = receipt?.file_name ?? null;
+      if (mode !== "UPI" || (removeReceipt && !file)) {
+        if (receipt) await receipt.destroy({ transaction });
+        receipt = null;
+      } else if (file) {
+        const fileName = String(file.originalname).replace(/[\u0000-\u001f\u007f\\/]/g, "_").slice(-200) || "receipt";
+        const values = { file_name: fileName, mime_type: mime, file_size: file.size, file_data: file.buffer };
+        receipt = receipt ? await receipt.update(values, { transaction }) : await LedgerEntryReceipt.create({ ...values, ...where }, { transaction });
+      }
+      const modeDetails = receipt ? { ...details, receipt: { name: receipt.file_name, size: receipt.file_size, type: receipt.mime_type } } : details;
+      const value = Object.keys(modeDetails).length ? modeDetails : null;
+
+      const changes = {};
+      if (beforeMode !== mode) changes.payment_mode = [beforeMode, mode];
+      if (JSON.stringify(before.mode_details ?? null) !== JSON.stringify(value)) changes.mode_details = [detailsText(before.mode_details), detailsText(value)];
+      if (file) changes.receipt_file = [previousName, receipt.file_name]; // a new file is logged even when its details look the same
+      if (Object.keys(changes).length) {
+        await entry.update({ payment_mode: mode, mode_details: value, updated_by: req.user.username }, { transaction });
+        await writeLog(req, { entity: "ENTRY", entityId: entry.id, partyId: entry.party_id, action: "UPDATE", changes }, transaction);
+      }
+      return value;
+    });
+
+    return res.status(200).json({ success: true, message: "Mode saved successfully.", entry: { ...entryJson(entry), mode, mode_details: stored } });
+  } catch (error) {
+    return handleError(res, error, "set entry mode");
+  }
+};
+
+// GET /ledger/entries/:id/receipt -> the UPI receipt file, opened in the browser
+export const viewReceipt = async (req, res) => {
+  try {
+    const appId = req.user.app_id;
+    const entryId = idOf(req.params.id, "entry");
+    const receipt = await LedgerEntryReceipt.findOne({ where: { entry_id: entryId, app_id: appId } });
+    if (!receipt) throw new LedgerError("Receipt not found.", 404);
+    res.setHeader("Content-Type", receipt.mime_type);
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(receipt.file_name)}`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.send(receipt.file_data);
+  } catch (error) {
+    return handleError(res, error, "view receipt");
   }
 };
 
@@ -516,12 +650,12 @@ function statementHtml({ party, rows, figures }) {
   const due = figures.advance > 0 ? ["Advance / Credit", rupees(figures.advance)] : ["Balance due", rupees(figures.balanceDue)];
   const body = rows.length
     ? rows
-        .map(
-          (r) => `<tr><td>${day(r.entry_date)}</td><td>${r.type === "REFUND" ? "Refund" : "Payment received"}</td>
+      .map(
+        (r) => `<tr><td>${day(r.entry_date)}</td><td>${r.type === "REFUND" ? "Refund" : "Payment received"}</td>
             <td class="num">${r.type === "PAYMENT_IN" ? rupees(r.amount) : ""}</td><td class="num">${r.type === "REFUND" ? rupees(r.amount) : ""}</td>
             <td class="num">${r.advance > 0 ? `${rupees(r.advance)} advance` : rupees(r.balance_due)}</td></tr>`,
-        )
-        .join("")
+      )
+      .join("")
     : `<tr><td colspan="5" class="empty">No payments yet.</td></tr>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Statement</title><style>
     body { font-family: Arial, Helvetica, sans-serif; color: #1f2937; font-size: 12px; }
@@ -585,4 +719,3 @@ export const exportStatement = async (req, res) => {
     return handleError(res, error, "statement");
   }
 };
-

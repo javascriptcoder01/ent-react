@@ -1,5 +1,3 @@
-// One place that maps the UI to the Express routes (backend routes/*.js, mounted under /api)
-
 // apiClients.js
 
 export const ENDPOINTS = {
@@ -187,6 +185,8 @@ export const ENDPOINTS = {
       entries: "/billbook/ledger/entries",
       entry: (id) => `/billbook/ledger/entries/${id}`,
       voidEntry: (id) => `/billbook/ledger/entries/${id}/void`,
+      entryMode: (id) => `/billbook/ledger/entries/${id}/mode`,
+      receipt: (id) => `/billbook/ledger/entries/${id}/receipt`,
       expenseNames: "/billbook/ledger/expense-names",
       activity: "/billbook/ledger/activity",
     },

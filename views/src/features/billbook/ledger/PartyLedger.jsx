@@ -16,23 +16,37 @@ import ModeDetailsModal, { MODE_OPTIONS, modeLabel } from "./ModeDetailsModal";
 // Gradient strip on top of a grid card, by entry type
 const CARD_STRIP = { PAYMENT_IN: "from-blue-600 to-indigo-500", EXPENSE: "from-[#b7410e] to-orange-400", REFUND: "from-red-600 to-rose-400" };
 
-const MODE_SELECT = "w-full min-w-[7rem] rounded-lg border border-border bg-white px-2 py-1.5 text-sm text-heading focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200";
+// One bordered box holds the Mode dropdown and, for NEFT / Cheque / UPI, the View (eye) and Edit (pencil) icons.
+// Cash (the default) shows the dropdown only.
+const MODE_BOX = "flex min-w-[9.5rem] items-center rounded-lg border border-border bg-white transition focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-200";
+const MODE_SELECT = "w-full appearance-none bg-transparent py-1.5 pr-6 pl-2.5 text-sm text-heading outline-none disabled:opacity-60";
+const MODE_BTN = "inline-flex size-7 items-center justify-center rounded-md border text-sm shadow-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-1 enabled:hover:-translate-y-0.5 enabled:hover:text-white enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40";
+const MODE_BTN_VIEW = `${MODE_BTN} border-sky-300 bg-sky-50 text-sky-700 focus-visible:outline-sky-600 enabled:hover:border-sky-600 enabled:hover:bg-sky-600`;
+const MODE_BTN_EDIT = `${MODE_BTN} border-amber-300 bg-amber-50 text-amber-700 focus-visible:outline-amber-500 enabled:hover:border-amber-500 enabled:hover:bg-amber-500`;
 
 // Mode dropdown shown on every entry (table row and grid card).
 // Voided entries show the saved mode as plain text.
-function ModeCell({ entry: e, mode, hasDetails, onChange, onEditDetails }) {
+function ModeCell({ entry: e, mode, hasDetails, busy, onChange, onView, onEditDetails }) {
   if (e.is_void) return <span>{modeLabel(mode)}</span>;
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <select className={MODE_SELECT} value={mode} onChange={(ev) => onChange(e, ev.target.value)} aria-label={`Mode for entry of ${formatDay(e.entry_date)}`}>
-        {MODE_OPTIONS.map((m) => (
-          <option key={m.value} value={m.value}>{m.label}</option>
-        ))}
-      </select>
+    <div className={MODE_BOX}>
+      <div className="relative min-w-0 flex-1">
+        <select className={MODE_SELECT} value={mode} disabled={busy} onChange={(ev) => onChange(e, ev.target.value)} aria-label={`Mode for entry of ${formatDay(e.entry_date)}`}>
+          {MODE_OPTIONS.map((m) => (
+            <option key={m.value} value={m.value}>{m.label}</option>
+          ))}
+        </select>
+        <i className="bx bx-chevron-down pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-base" aria-hidden="true" />
+      </div>
       {mode !== "CASH" && (
-        <button type="button" className="self-start text-xs text-indigo-700 underline" onClick={() => onEditDetails(e, mode)}>
-          {hasDetails ? "View / edit details" : "Add details"}
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5 border-l border-border px-1.5 py-1">
+          <button type="button" className={MODE_BTN_VIEW} disabled={!hasDetails || busy} title={hasDetails ? "View details" : "No details saved yet"} aria-label={`View ${modeLabel(mode)} details`} onClick={() => onView(e, mode)}>
+            <i className="bx bx-show" aria-hidden="true" />
+          </button>
+          <button type="button" className={MODE_BTN_EDIT} disabled={busy} title={hasDetails ? "Edit details" : "Add details"} aria-label={`${hasDetails ? "Edit" : "Add"} ${modeLabel(mode)} details`} onClick={() => onEditDetails(e, mode)}>
+            <i className="bx bx-edit-alt" aria-hidden="true" />
+          </button>
+        </div>
       )}
     </div>
   );
@@ -79,39 +93,59 @@ function EntryCard({ entry: e, modeProps, onEdit, onVoid }) {
 }
 
 export default function PartyLedger({ version, parties, partyId, onSelect, onEditParty, onEditEntry, onVoid }) {
-  const { data, loading, error } = useAsync(() => (partyId ? ledgerApi.partyLedger(partyId) : Promise.resolve(null)), [partyId, version]);
+  const [refresh, setRefresh] = useState(0); // bumped after a mode is saved, to reload this ledger
+  const { data, loading, error } = useAsync(() => (partyId ? ledgerApi.partyLedger(partyId) : Promise.resolve(null)), [partyId, version, refresh]);
   const [view, setView] = useViewMode("ledger.party.view");
   const party = data?.party;
 
-  // --- Payment mode (UI only; API will be wired later) ---------------------
-  // Local state keyed by entry id: { [id]: { mode, details } }.
-  // Falls back to entry.mode / entry.mode_details once the API returns them.
-  const [modes, setModes] = useState({});
-  const [pending, setPending] = useState(null); // { entry, mode } while the modal is open
+  // --- Payment mode (saved through the API: PUT /ledger/entries/:id/mode) ---
+  // The API returns entry.mode (old entries come back as CASH) and entry.mode_details.
+  const [pending, setPending] = useState(null); // { entry, mode } while the details modal is open
+  const [busyId, setBusyId] = useState(null); // entry whose mode is being saved
+  const [modeError, setModeError] = useState("");
 
-  const getMode = (e) => modes[e.id]?.mode ?? e.mode ?? "CASH";
-  const getDetails = (e) => modes[e.id]?.details ?? e.mode_details ?? {};
+  const getMode = (e) => e.mode ?? "CASH";
+  const getDetails = (e) => e.mode_details ?? {};
+  const requestId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
-  const handleModeChange = (e, next) => {
+  const persistMode = async (entry, payload) => {
+    await ledgerApi.saveEntryMode(entry.id, payload, requestId());
+    setRefresh((n) => n + 1);
+  };
+
+  const handleModeChange = async (e, next) => {
+    setModeError("");
     if (next === "CASH") {
-      // Cash: no modal, clear any previous details
-      setModes((m) => ({ ...m, [e.id]: { mode: "CASH", details: {} } }));
+      // Cash: no modal; saved straight away, any earlier details are cleared
+      setBusyId(e.id);
+      try {
+        await persistMode(e, { mode: "CASH", details: {} });
+      } catch (err) {
+        setModeError(err?.message || "The mode could not be saved. Please try again.");
+      } finally {
+        setBusyId(null);
+      }
     } else {
-      // The dropdown stays on the old value until the modal is saved
+      // The dropdown stays on the saved value until the modal is saved
       setPending({ entry: e, mode: next });
     }
   };
   const openDetails = (e, mode) => setPending({ entry: e, mode });
-  const saveDetails = (details) => {
-    setModes((m) => ({ ...m, [pending.entry.id]: { mode: pending.mode, details } }));
+  const viewDetails = (e, mode) => setPending({ entry: e, mode, readOnly: true });
+  // The modal shows its own error when this throws
+  const saveDetails = async ({ details, receiptFile, removeReceipt }) => {
+    await persistMode(pending.entry, { mode: pending.mode, details, receiptFile, removeReceipt });
     setPending(null);
   };
   const modeProps = (e) => ({
     mode: getMode(e),
     hasDetails: Object.keys(getDetails(e)).length > 0,
+    busy: busyId === e.id,
     onChange: handleModeChange,
+    onView: viewDetails,
     onEditDetails: openDetails,
   });
+  const sameMode = pending && getMode(pending.entry) === pending.mode;
 
   const columns = [
     { key: "entry_date", header: "Date", render: (e) => <span className="whitespace-nowrap">{formatDay(e.entry_date)}</span> },
@@ -175,6 +209,7 @@ export default function PartyLedger({ version, parties, partyId, onSelect, onEdi
             <MoneyCard label="Cash position" value={party.cashPosition} tone={party.cashPosition < 0 ? "negative" : "plain"} note={party.cashPosition < 0 ? "My own money is invested" : "Received minus expense"} icon="bx-wallet" />
             <MoneyCard label={party.marginLabel} value={party.margin} tone={party.margin < 0 ? "negative" : "plain"} note="Deal minus expense" icon="bx-line-chart" />
           </div>
+          {modeError && <ErrorMessage message={modeError} />}
           <section className="card overflow-hidden" aria-label="Ledger">
             <div className={SECTION_HEADER}>
               <h5 className="flex items-center gap-2 text-base"><i className="bx bx-list-ul text-indigo-600" aria-hidden="true" /> Ledger</h5>
@@ -201,9 +236,11 @@ export default function PartyLedger({ version, parties, partyId, onSelect, onEdi
 
       {pending && (
         <ModeDetailsModal
-          key={`${pending.entry.id}-${pending.mode}`}
+          key={`${pending.entry.id}-${pending.mode}-${pending.readOnly ? "view" : "edit"}`}
           mode={pending.mode}
-          initial={getMode(pending.entry) === pending.mode ? getDetails(pending.entry) : {}}
+          readOnly={Boolean(pending.readOnly)}
+          initial={sameMode ? getDetails(pending.entry) : {}}
+          receiptHref={sameMode && getDetails(pending.entry).receipt ? ledgerApi.receiptUrl(pending.entry.id) : undefined}
           onSave={saveDetails}
           onCancel={() => setPending(null)}
         />

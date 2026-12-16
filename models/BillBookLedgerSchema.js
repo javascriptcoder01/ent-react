@@ -45,7 +45,8 @@ const LedgerEntry = sequelize.define(
     paid_to: { type: DataTypes.STRING(150), allowNull: true },
     amount: { type: DataTypes.DECIMAL(14, 2), allowNull: false }, // always > 0
     entry_date: { type: DataTypes.DATEONLY, allowNull: false },
-    payment_mode: { type: DataTypes.STRING(30), allowNull: true }, // hidden
+    payment_mode: { type: DataTypes.STRING(30), allowNull: true }, // CASH | NEFT | CHEQUE | UPI. NULL (old entries) is shown as Cash
+    mode_details: jsonField("mode_details"), // optional details of the mode (account / cheque / UPI fields, receipt info)
     note: { type: DataTypes.TEXT, allowNull: true }, // hidden
     attachment: { type: DataTypes.STRING(255), allowNull: true }, // hidden
     is_void: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
@@ -58,6 +59,22 @@ const LedgerEntry = sequelize.define(
   { timestamps: true, tableName: "ledger_entries" }
 );
 // LedgerEntry.sync({ alter: true });
+
+// UPI receipt (JPEG / JPG / PDF, up to 5 MB). Saved in the database, like the tutorial PDFs,
+// because the server's folders are emptied on every deploy. One receipt per entry.
+const LedgerEntryReceipt = sequelize.define(
+  "LedgerEntryReceipt",
+  {
+    app_id: { type: DataTypes.INTEGER, allowNull: false },
+    entry_id: { type: DataTypes.INTEGER, allowNull: false, unique: true },
+    file_name: { type: DataTypes.STRING(255), allowNull: false },
+    mime_type: { type: DataTypes.STRING(100), allowNull: false },
+    file_size: { type: DataTypes.INTEGER, allowNull: false },
+    file_data: { type: DataTypes.BLOB("long"), allowNull: false },
+  },
+  { timestamps: true, tableName: "ledger_entry_receipts" }
+);
+// LedgerEntryReceipt.sync({ alter: true });
 
 const LedgerExpenseName = sequelize.define(
   "LedgerExpenseName",
@@ -89,4 +106,4 @@ const LedgerActivityLog = sequelize.define(
 LedgerEntry.belongsTo(LedgerParty, { foreignKey: "party_id", as: "party", constraints: false });
 LedgerParty.hasMany(LedgerEntry, { foreignKey: "party_id", as: "entries", constraints: false });
 
-export { LedgerParty, LedgerEntry, LedgerExpenseName, LedgerActivityLog };
+export { LedgerParty, LedgerEntry, LedgerEntryReceipt, LedgerExpenseName, LedgerActivityLog };
