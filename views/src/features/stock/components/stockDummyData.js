@@ -5,11 +5,11 @@ import { useSyncExternalStore } from "react";
 export const CATEGORIES = ["Oil Seal", "V-Belt", "Consumables"];
 export const UNITS = ["Piece", "Set", "Packet", "Box", "Sheet", "Dozen", "Kg", "Litre", "Metre"];
 export const PAYMENT_TERMS = ["Advance", "On Delivery", "15 Days Credit", "30 Days Credit", "45 Days Credit"];
-export const OPEN_PURCHASE = ["Pending Approval", "Approved", "Partially Received"];
+export const OPEN_PURCHASE = ["Ordered", "Partially Received"];
 export const OPEN_CLIENT = ["Open", "Partially Delivered"];
 export const STATUS_TONES = {
-    "Pending Approval": "warning", Approved: "info", "Partially Received": "primary", Received: "success",
-    Rejected: "danger", Open: "warning", "Partially Delivered": "primary", Delivered: "success",
+    Ordered: "warning", "Partially Received": "primary", Received: "success",
+    Open: "warning", "Partially Delivered": "primary", Delivered: "success",
     Cancelled: "danger", Active: "success", Inactive: "danger",
 };
 
@@ -91,39 +91,56 @@ export function deleteRecord(key, id) {
 }
 
 /* ---------- Supplier / Manufacturer orders ---------- */
+const partyOf = (key, id) => find(key === "supplierOrders" ? "suppliers" : "manufacturers", id);
+const changesText = (old, patch) =>
+    Object.keys(patch).filter((k) => String(old[k] ?? "") !== String(patch[k] ?? "")).map((k) => `${k}: ${old[k] ?? "-"} → ${patch[k]}`).join(", ");
+
 export function createPurchaseOrder(key, { partyId, productId, qty, expectedDate, notes }) {
     const product = find("inventory", productId);
     if (!partyId || !product) throw new Error("Select a party and an item");
     const order = {
         id: nextId(state[key]), partyId: Number(partyId), productId: product.id, productName: product.name, unit: product.unit,
         partyName: find(key === "supplierOrders" ? "suppliers" : "manufacturers", partyId).name,
-        qty: positive(qty, "Quantity"), expectedDate, notes, status: "Pending Approval", received: 0, receipts: [],
-        price: null, priceUnit: null, packSize: 1, requestedBy: userName(), createdAt: today(),
+        qty: positive(qty, "Quantity"), expectedDate, notes, status: "Ordered", received: 0, receipts: [],
+        price: product.price, priceUnit: product.unit, packSize: 1, // price comes from Inventory, shown to Admin only
+        requestedBy: userName(), createdAt: today(),
     };
     commit({ [key]: [order, ...state[key]] });
-    log(LABELS[key], "Requested", `#${order.id}: ${order.qty} ${order.unit} of ${order.productName} from ${order.partyName}`);
+    log(LABELS[key], "Ordered", `#${order.id}: ${order.qty} ${order.unit} of ${order.productName} from ${order.partyName}`);
 }
 
-export function approvePurchaseOrder(key, id, { price, priceUnit, packSize }) {
+// Admin corrects a mistake or changes the quantity
+export function updatePurchaseOrder(key, id, values) {
     requireAdmin();
     const order = find(key, id);
-    if (order.status !== "Pending Approval") throw new Error("Order is not waiting for approval");
-    const patch = { status: "Approved", price: positive(price, "Price"), priceUnit, packSize: positive(packSize, "Pack size") };
+    if (order.status === "Cancelled") throw new Error("Cancelled order cannot be updated");
+    const product = find("inventory", values.productId);
+    const partyId = Number(values.partyId);
+    const qty = positive(values.qty, "Quantity");
+    if (qty < order.received) throw new Error(`Already received ${order.received}. Quantity cannot be less.`);
+    if (order.received > 0 && (product.id !== order.productId || partyId !== order.partyId)) throw new Error("Goods are already received, so item and party cannot change");
+    const patch = {
+        partyId, partyName: partyOf(key, partyId).name, productId: product.id, productName: product.name, unit: product.unit,
+        qty, expectedDate: values.expectedDate, notes: values.notes,
+        price: positive(values.price, "Price"), priceUnit: values.priceUnit, packSize: positive(values.packSize, "Pack size"),
+        status: order.received === 0 ? "Ordered" : order.received === qty ? "Received" : "Partially Received",
+    };
     commit({ [key]: replace(key, id, patch) });
-    log(LABELS[key], "Approved", `#${id} at ₹${patch.price} per ${priceUnit}`);
+    const { partyId: _p, productId: _i, ...shown } = patch;
+    log(LABELS[key], "Updated", `#${id}. ${changesText(order, shown) || "No changes"}`);
 }
 
-export function rejectPurchaseOrder(key, id, reason) {
+export function cancelPurchaseOrder(key, id) {
     requireAdmin();
-    if (find(key, id).status !== "Pending Approval") throw new Error("Order is not waiting for approval");
-    commit({ [key]: replace(key, id, { status: "Rejected", rejectReason: reason }) });
-    log(LABELS[key], "Rejected", `#${id}. ${reason || "No reason given"}`);
+    if (find(key, id).status !== "Ordered") throw new Error("Only an order with nothing received can be cancelled");
+    commit({ [key]: replace(key, id, { status: "Cancelled" }) });
+    log(LABELS[key], "Cancelled", `#${id}`);
 }
 
 // Receiving goods adds the quantity to Inventory automatically
 export function receivePurchaseOrder(key, id, { qty, date }) {
     const order = find(key, id);
-    if (!["Approved", "Partially Received"].includes(order.status)) throw new Error("Order must be approved first");
+    if (!OPEN_PURCHASE.includes(order.status)) throw new Error("Order is already closed");
     const n = positive(qty, "Received quantity");
     if (n > order.qty - order.received) throw new Error(`Only ${order.qty - order.received} is pending`);
     const product = find("inventory", order.productId);
@@ -145,6 +162,25 @@ export function createClientOrder({ client, contact, enquiryRef, productId, qty,
     };
     commit({ clientOrders: [order, ...state.clientOrders] });
     log("Client Orders", "Created", `#${order.id}: ${order.qty} ${order.unit} of ${order.productName} for ${client}`);
+}
+
+export function updateClientOrder(id, values) {
+    requireAdmin();
+    const order = find("clientOrders", id);
+    if (order.status === "Cancelled") throw new Error("Cancelled order cannot be updated");
+    const product = find("inventory", values.productId);
+    const qty = positive(values.qty, "Quantity");
+    if (!values.client?.trim()) throw new Error("Enter client name");
+    if (qty < order.delivered) throw new Error(`Already delivered ${order.delivered}. Quantity cannot be less.`);
+    if (order.delivered > 0 && product.id !== order.productId) throw new Error("Goods are already delivered, so item cannot change");
+    const patch = {
+        client: values.client, contact: values.contact, enquiryRef: values.enquiryRef, dueDate: values.dueDate,
+        productId: product.id, productName: product.name, unit: product.unit, qty,
+        status: order.delivered === 0 ? "Open" : order.delivered === qty ? "Delivered" : "Partially Delivered",
+    };
+    commit({ clientOrders: replace("clientOrders", id, patch) });
+    const { productId: _i, ...shown } = patch;
+    log("Client Orders", "Updated", `#${id}. ${changesText(order, shown) || "No changes"}`);
 }
 
 // Delivering reduces the quantity in Inventory

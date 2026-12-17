@@ -4,11 +4,11 @@ import Button from "@/components/common/Button";
 import DataTable from "@/components/common/DataTable";
 import FilterBar from "@/components/common/FilterBar";
 import Input, { Select } from "@/components/common/Input";
-import { STATUS_TONES, UNITS, approvePurchaseOrder, receivePurchaseOrder, rejectPurchaseOrder, today, useStore } from "../components/stockDummyData";
+import { STATUS_TONES, cancelPurchaseOrder, receivePurchaseOrder, today, useStore } from "../components/stockDummyData";
 import { DetailModal, FormModal, IconBtn, Page } from "../components/Modal";
 import PurchaseOrderForm from "../components/PurchaseOrderForm";
 
-const STATUSES = ["Pending Approval", "Approved", "Partially Received", "Received", "Rejected"];
+const STATUSES = ["Ordered", "Partially Received", "Received", "Cancelled"];
 // price is per pack, e.g. ₹450 per Packet of 10 pieces
 const total = (o) => (o.price ? `₹${((o.qty / o.packSize) * o.price).toFixed(2)}` : "Not set");
 const rate = (o) => (o.price ? `₹${o.price} per ${o.priceUnit}${o.packSize > 1 ? ` of ${o.packSize}` : ""}` : "Not set");
@@ -24,7 +24,6 @@ export default function PurchaseOrderPage({ type }) {
     const [modal, setModal] = useState(null);
     const close = () => setModal(null);
     const id = modal?.row?.id;
-    const listPrice = store.inventory.find((p) => p.id === modal?.row?.productId)?.price;
 
     const columns = [
         { key: "id", header: "Order #" },
@@ -32,7 +31,7 @@ export default function PurchaseOrderPage({ type }) {
         { key: "productName", header: "Item" },
         { key: "qty", header: "Ordered", render: (o) => `${o.qty} ${o.unit}` },
         { key: "received", header: "Received" },
-        { key: "pending", header: "Pending", render: (o) => (o.status === "Rejected" ? 0 : o.qty - o.received) },
+        { key: "pending", header: "Pending", render: (o) => (o.status === "Cancelled" ? 0 : o.qty - o.received) },
         { key: "expectedDate", header: "Required By" },
         ...(admin ? [{ key: "price", header: "Rate", render: rate }, { key: "total", header: "Total", render: total }] : []),
         { key: "status", header: "Status", render: (o) => <Badge tone={STATUS_TONES[o.status]}>{o.status}</Badge> },
@@ -41,13 +40,13 @@ export default function PurchaseOrderPage({ type }) {
             render: (o) => (
                 <div className="flex gap-1">
                     <IconBtn icon="bx-show" label="View" onClick={() => setModal({ type: "view", row: o })} />
-                    {admin && o.status === "Pending Approval" && (
-                        <>
-                            <IconBtn icon="bx-check" label="Approve and set price" onClick={() => setModal({ type: "approve", row: o })} />
-                            <IconBtn icon="bx-x" label="Reject" onClick={() => setModal({ type: "reject", row: o })} />
-                        </>
+                    {admin && o.status !== "Cancelled" && (
+                        <IconBtn icon="bx-edit" label="Update" onClick={() => setModal({ type: "edit", row: o })} />
                     )}
-                    {["Approved", "Partially Received"].includes(o.status) && (
+                    {admin && o.status === "Ordered" && (
+                        <IconBtn icon="bx-x" label="Cancel order" onClick={() => window.confirm(`Cancel order #${o.id}?`) && cancelPurchaseOrder(key, o.id)} />
+                    )}
+                    {["Ordered", "Partially Received"].includes(o.status) && (
                         <IconBtn icon="bx-package" label="Receive goods" onClick={() => setModal({ type: "receive", row: o })} />
                     )}
                 </div>
@@ -69,23 +68,7 @@ export default function PurchaseOrderPage({ type }) {
             <DataTable columns={columns} rows={rows} emptyText="No orders yet" />
 
             {modal?.type === "new" && <PurchaseOrderForm type={type} onClose={close} />}
-            {admin && modal?.type === "approve" && (
-                <FormModal
-                    title={`Approve Order #${id}`}
-                    submitLabel="Approve"
-                    fields={[
-                        { name: "price", label: "Price (₹)", type: "number", min: 0.01, required: true },
-                        { name: "priceUnit", label: "Price Per", options: UNITS, required: true },
-                        { name: "packSize", label: `${modal.row.unit} in one price unit`, type: "number", min: 1, required: true },
-                    ]}
-                    initial={{ price: listPrice, priceUnit: modal.row.unit, packSize: 1 }}
-                    onSubmit={(v) => approvePurchaseOrder(key, id, v)}
-                    onClose={close}
-                />
-            )}
-            {admin && modal?.type === "reject" && (
-                <FormModal title={`Reject Order #${id}`} submitLabel="Reject" fields={[{ name: "reason", label: "Reason", required: true, full: true }]} onSubmit={(v) => rejectPurchaseOrder(key, id, v.reason)} onClose={close} />
-            )}
+            {admin && modal?.type === "edit" && <PurchaseOrderForm type={type} order={modal.row} onClose={close} />}
             {modal?.type === "receive" && (
                 <FormModal
                     title={`Receive Order #${id} (pending ${modal.row.qty - modal.row.received} ${modal.row.unit})`}
@@ -104,9 +87,8 @@ export default function PurchaseOrderPage({ type }) {
                     title={`Order #${id}`}
                     rows={[
                         [noun, row.partyName], ["Item", row.productName], ["Ordered", `${row.qty} ${row.unit}`], ["Received", row.received],
-                        ["Status", row.status], ["Requested By", row.requestedBy], ["Order Date", row.createdAt], ["Required By", row.expectedDate],
+                        ["Status", row.status], ["Ordered By", row.requestedBy], ["Order Date", row.createdAt], ["Required By", row.expectedDate],
                         ["Notes", row.notes],
-                        ...(row.rejectReason ? [["Reject Reason", row.rejectReason]] : []),
                         ...(admin ? [["Rate", rate(row)], ["Total", total(row)]] : []),
                         ["Receipts", row.receipts.map((r) => `${r.date}: ${r.qty}`).join(", ")],
                     ]}

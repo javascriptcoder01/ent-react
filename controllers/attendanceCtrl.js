@@ -84,6 +84,7 @@ import {
     summarize,
     toRecord,
 } from "../utils/attendanceDay.js";
+import { addChangedByRole } from "../utils/attendanceHistoryRoles.js";
 
 // ===== COMMON HELPERS =====
 const notFound = (what) => new AttendanceError(404, `${what} not found`, "NOT_FOUND");
@@ -743,7 +744,14 @@ export const getUserMonth = asyncHandler(async (req, res) => {
             order: [["createdAt", "DESC"], ["id", "DESC"]],
         }),
     ]);
-    sendSuccess(res, { employee: profile(employee), month: value, ...view, history: history.map(toPlain) });
+
+    const historyRows = await addChangedByRole(appId, history);
+    sendSuccess(res, {
+        employee: profile(employee),
+        month: value, ...view,
+        // history: history.map(toPlain) 
+        history: historyRows,
+    });
 });
 
 // ----- Admin report -----

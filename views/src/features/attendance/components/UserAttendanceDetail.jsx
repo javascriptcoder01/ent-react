@@ -101,7 +101,7 @@ export default function UserAttendanceDetail({ empId, month, settings, backTo, o
                   setSelected(null);
                 }}
               >
-                Status badlein
+                Change Status
               </Button>
             )
           }

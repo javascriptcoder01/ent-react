@@ -1,5 +1,5 @@
 // ================= Day close =================
-// Auto punch-out + jinka punch nahi hua unka din bharo. Dobara chalane par kuch nahi badalta.
+// Auto punch-out for open punches, and day status for employees who did not punch. Running it again changes nothing.
 import { Op } from "sequelize";
 import { ATT_SOURCE, ATT_STATUS, DAY_TYPE, LEAVE_SOURCE, PUNCH_OUT_TYPE, REQUEST_STATUS } from "../config/attendance.js";
 import { Attendance, LeaveRequest } from "../models/attendanceSchema.js";
@@ -9,11 +9,11 @@ import { evaluateDay, getDayCategory, zonedTimeToUtc } from "../utils/attendance
 import { withEmployeeTransaction } from "../utils/leaveLedger.js";
 import { isAdminSet, punchOutTarget, setDayStatus } from "../utils/attendanceDay.js";
 
-// Har function counters ke naam lautata hai jo badhane hain
+// Each function returns the names of the counters to increment
 async function autoPunchOut(row, { category, bundle, day }) {
     const { settings } = bundle;
     const officeEnd = zonedTimeToUtc(row.attDate, settings.officeEndTime, settings.timezone);
-    const punchOutAt = officeEnd > row.punchInAt ? officeEnd : row.punchInAt; // office ke baad aaya to 0 kaam
+    const punchOutAt = officeEnd > row.punchInAt ? officeEnd : row.punchInAt; // if the employee punched in after office hours, no work time is counted
     const result = evaluateDay({ punchInAt: row.punchInAt, punchOutAt, settings });
 
     const saved = await setDayStatus({
@@ -35,11 +35,11 @@ async function autoPunchOut(row, { category, bundle, day }) {
     return counted;
 }
 
-// Working day, punch hi nahi: balance se leave, warna absent
+// Working day with no punch at all: leave from the balance if available, otherwise absent
 async function markNoPunch({ day }) {
     const saved = await setDayStatus({
         ...day,
-        reason: "Punch-in nahi hua",
+        reason: "No punch-in recorded",
         target: { source: ATT_SOURCE.SYSTEM, balanceMode: "AUTO_FULL_DAY" },
     });
     if (saved.status !== ATT_STATUS.LEAVE) return ["absent"];
@@ -54,14 +54,14 @@ async function markNoPunch({ day }) {
             toDate: attDate,
             dayType: DAY_TYPE.FULL,
             totalDays: 1,
-            reason: "Punch-in nahi hua (auto leave)",
+            reason: "No punch-in recorded (auto leave)",
             status: REQUEST_STATUS.AUTO,
             source: LEAVE_SOURCE.SYSTEM,
             deductions: saved.leaveDeductions.map((d) => ({ date: attDate, ...d })),
         },
         { transaction: t },
     );
-    // KEEP: balance dobara nahi chhedta, sirf request jodta hai
+    // KEEP: does not change the balance again; it only links the leave request
     await setDayStatus({
         ...day,
         target: {
@@ -96,8 +96,8 @@ async function closeEmployee(context) {
 }
 
 /**
- * markMissing = false: sirf khule punch band karo, bina row walon ko mat chhedo
- * (module chalu hone wale din ke liye).
+ * markMissing = false: only close open punches and leave employees without a record untouched
+ * (for the day the module goes live).
  */
 export async function runDayClose({ appId, date, triggeredBy = null, markMissing = true }) {
     const bundle = await getSettingsBundle(appId);
@@ -125,7 +125,7 @@ export async function runDayClose({ appId, date, triggeredBy = null, markMissing
         errors: [],
     };
 
-    // har employee ka apna transaction: ek fail ho to baaki chalte rahein
+    // each employee has their own transaction, so one failure does not stop the others
     for (const { id: empId } of employees) {
         try {
             const counted = await withEmployeeTransaction(appId, empId, (t) =>

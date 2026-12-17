@@ -6,7 +6,7 @@ const BEFORE_JOINING = { label: "Joining se pehle", tone: "none" };
 export const SOURCE_LABELS = {
   [ATT_SOURCE.GEO]: "Punch",
   [ATT_SOURCE.SYSTEM]: "Auto (system)",
-  [ATT_SOURCE.ADMIN]: "Admin ne mark kiya",
+  [ATT_SOURCE.ADMIN]: "Admin",
   [ATT_SOURCE.REGULARIZATION]: "Regularization",
   [ATT_SOURCE.LEAVE]: "Leave",
   [ATT_SOURCE.CALENDAR]: "Calendar",

@@ -1,5 +1,5 @@
-// ================= Attendance rows ki ek hi jagah =================
-// attendance table mein sirf yahin se likha jaata hai.
+// ================= Single place that writes attendance rows =================
+// The attendance table is written only from here.
 import { Op } from "sequelize";
 import { ATT_SOURCE, ATT_STATUS, DAY_TYPE, REQUEST_STATUS } from "../config/attendance.js";
 import { Attendance, AttendanceHistory, LeaveType, LeaveRequest } from "../models/attendanceSchema.js";
@@ -18,7 +18,7 @@ import {
     refundBalance,
 } from "./leaveLedger.js";
 
-// target mein bheje gaye hon to hi likhe jaate hain, warna purani value rehti hai
+// Written only when sent in target; otherwise the existing value is kept
 const ROW_FIELDS = [
     "punchInAt", "punchOutAt", "punchInLat", "punchInLng", "punchInDistanceM", "punchInAccuracyM",
     "punchOutLat", "punchOutLng", "punchOutDistanceM", "punchOutAccuracyM", "punchOutType",
@@ -88,7 +88,7 @@ const snapshot = (row) => ({
     leaveDeductions: row.leaveDeductions ?? [],
 });
 
-// Balance ke refund / katauti hamesha chalu month mein
+// Balance refunds and deductions always go to the current ledger month
 const ledgerArgsFor = ({ appId, empId, attDate, bundle, changedBy, t }) => ({
     appId,
     empId,
@@ -117,7 +117,7 @@ const writeHistory = ({ appId, empId, attDate, changedBy, reason, t }, attendanc
         { transaction: t },
     );
 
-// Approved half-day leave wale din punch aaye to wo leave bani rehti hai (admin ka mark ise badal sakta hai)
+// If the employee punches on an approved half-day leave, the leave stays (an admin mark can override this)
 async function isApprovedHalfLeaveDay(row, target, appId, t) {
     if (!row?.leaveRequestId || target.status !== ATT_STATUS.PRESENT || target.source === ATT_SOURCE.ADMIN) return false;
     const count = await LeaveRequest.count({
@@ -127,10 +127,10 @@ async function isApprovedHalfLeaveDay(row, target, appId, t) {
     return count > 0;
 }
 
-// System wali (AUTO) leave request ka ab koi din nahi bacha to use cancel karo
+// Cancel a system (AUTO) leave request when no day is linked to it any more
 async function releaseAutoRequest(requestId, appId, source, t) {
     if (await Attendance.count({ where: { appId, leaveRequestId: requestId }, transaction: t })) return;
-    const adminRemark = source === ATT_SOURCE.REGULARIZATION ? "Regularization approved" : "Din ka status badal gaya";
+    const adminRemark = source === ATT_SOURCE.REGULARIZATION ? "Regularization approved" : "Day status changed";
     await LeaveRequest.update(
         { status: REQUEST_STATUS.CANCELLED, adminRemark },
         { where: { id: requestId, appId, status: REQUEST_STATUS.AUTO }, transaction: t },
@@ -143,12 +143,6 @@ const changed = (row, next) =>
     row.leaveDays !== next.leaveDays ||
     JSON.stringify(row.leaveDeductions ?? []) !== JSON.stringify(next.leaveDeductions ?? []);
 
-/**
- * Ek employee ke ek din ka status set karo (transaction zaroori).
- * balanceMode: "NONE" | "AUTO_FULL_DAY" | "AUTO_HALF_REMAINDER" | "KEEP" | { leaveTypeId, days }
- * "KEEP" = is din ka pehle se kata hua leave jaisa hai waisa rehne do.
- * Return: saved row; row.balanceChange = { refunded, deducted }.
- */
 export async function setDayStatus({
     appId,
     empId,
@@ -158,7 +152,7 @@ export async function setDayStatus({
     reason = null,
     t,
     bundle,
-    skipLockCheck = false, // sirf background jobs ke liye
+    skipLockCheck = false, // for background jobs only
 }) {
     if (!t) throw new Error("setDayStatus needs a transaction");
     if (!skipLockCheck) await assertMonthOpen({ appId, attDate, bundle, t });
@@ -176,13 +170,13 @@ export async function setDayStatus({
 
     const day = keep
         ? {
-              status: target.status ?? before?.status,
-              dayType: halfLeave ? DAY_TYPE.HALF : target.dayType ?? null,
-              deductions: before?.leaveDeductions ?? [],
-          }
+            status: target.status ?? before?.status,
+            dayType: halfLeave ? DAY_TYPE.HALF : target.dayType ?? null,
+            deductions: before?.leaveDeductions ?? [],
+        }
         : await resolveDay({ appId, empId, bundle, t }, target);
 
-    // unpaid leave: balance nahi katta, par din aur type record hote hain
+    // Unpaid leave: the balance is not deducted, but the day and type are recorded
     const unpaidType = day.status === ATT_STATUS.LEAVE && !day.deductions.length ? target.leaveTypeId ?? null : null;
     const deductedDays = day.deductions.reduce((sum, d) => sum + d.days, 0);
 
@@ -209,7 +203,7 @@ export async function setDayStatus({
     const deducted = keep ? [] : day.deductions;
     if (deducted.length) await deductBalance({ ...ledgerArgs, refId: row.id, allocations: deducted });
 
-    // markedBy = admin ne kiya; wo hamesha history mein
+    // markedBy means an admin made the change; it is always written to history
     if (!before || changed(before, values) || target.markedBy !== undefined) {
         await writeHistory(context, row.id, before, values, { source: values.source, leaveDeductions: day.deductions });
     }
@@ -219,7 +213,7 @@ export async function setDayStatus({
     return row;
 }
 
-// Din ko poora hata do (sirf future leave cancel ke liye): balance wapas + history + row delete
+// Clear a day completely (only for cancelling a future leave): refund the balance, write history and delete the row
 export async function clearDay({ appId, empId, attDate, changedBy = null, reason = null, t, bundle }) {
     if (!t) throw new Error("clearDay needs a transaction");
     await lockEmployee(appId, empId, t);
@@ -237,7 +231,7 @@ export async function clearDay({ appId, empId, attDate, changedBy = null, reason
 }
 
 // ---------- Month view ----------
-// attendance row (leaveType include ke saath) -> report wala shape
+// Attendance row (with leaveType included) -> report shape
 export function toRecord(row) {
     const data = toPlain(row);
     const { leaveType } = row;
@@ -260,7 +254,7 @@ export function toRecord(row) {
     };
 }
 
-// empId = ek id ya ids ki list
+// empId = a single id or a list of ids
 export const findMonthRows = (appId, empId, year, month) => {
     const { from, to } = monthRange(year, month);
     return Attendance.findAll({
@@ -303,17 +297,17 @@ export async function buildMonthView({ appId, empId, year, month, bundle, employ
 
 export const isAdminSet = (row) => row?.source === ATT_SOURCE.ADMIN;
 
-// Punch out par din ka final status (manual punch out aur day close job dono)
+// Final day status on punch-out (for both manual punch-out and the day close job)
 export function punchOutTarget(row, dayType, category) {
-    // admin ne jo set kiya wahi rahega, sirf punch out record hoga
+    // Keep what the admin set; only the punch-out is recorded
     if (isAdminSet(row)) return { status: row.status, dayType: row.dayType, source: ATT_SOURCE.ADMIN, balanceMode: "KEEP" };
 
     const source = ATT_SOURCE.GEO;
     if (dayType === DAY_TYPE.FULL) return { source, status: ATT_STATUS.PRESENT, dayType, balanceMode: "NONE" };
-    // chhutti wale din kam kaam kiya to leave nahi kategi
+    // On a non-working day, short work hours do not deduct leave
     if (category !== "WORKING") return { source, status: category, balanceMode: "NONE" };
     if (dayType === DAY_TYPE.HALF) return { source, status: ATT_STATUS.PRESENT, dayType, balanceMode: "AUTO_HALF_REMAINDER" };
-    // half-day leave approved thi par baaki half kaam nahi hua: leave waisi hi, baaki half absent
+    // A half-day leave was approved but the other half was not worked: keep the leave, mark the other half absent
     if (row.leaveRequestId) return { source, status: ATT_STATUS.LEAVE, dayType: DAY_TYPE.HALF, balanceMode: "KEEP" };
-    return { source, status: ATT_STATUS.ABSENT, balanceMode: "AUTO_FULL_DAY", remarks: "Kaam half day min hours se kam" };
+    return { source, status: ATT_STATUS.ABSENT, balanceMode: "AUTO_FULL_DAY", remarks: "Work hours below the half-day minimum" };
 }

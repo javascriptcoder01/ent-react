@@ -1,7 +1,5 @@
 // ================= Leave balance ledger =================
-// Every balance change goes through this file. One row per employee, per leave type, per month.
-// Running balance: deductions / refunds / adjustments always go to the CURRENT month; past months are closed history.
-// All types are opened together, month by month, so that carry-forward is calculated correctly.
+
 import { Transaction } from "sequelize";
 import { sequelize } from "../db.js";
 import { BALANCE_LOG_REASON } from "../config/attendance.js";

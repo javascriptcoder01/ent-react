@@ -4,13 +4,14 @@ import Button from "@/components/common/Button";
 import DataTable from "@/components/common/DataTable";
 import FilterBar from "@/components/common/FilterBar";
 import Input, { Select } from "@/components/common/Input";
-import { OPEN_CLIENT, STATUS_TONES, cancelClientOrder, createClientOrder, deliverClientOrder, today, useStore } from "../components/stockDummyData";
+import { OPEN_CLIENT, STATUS_TONES, cancelClientOrder, createClientOrder, deliverClientOrder, today, updateClientOrder, useStore } from "../components/stockDummyData";
 import { DetailModal, FormModal, IconBtn, Page } from "../components/Modal";
 
 const STATUSES = ["Open", "Partially Delivered", "Delivered", "Cancelled"];
 
 export default function OrdersPage() {
-    const { clientOrders, inventory } = useStore();
+    const { clientOrders, inventory, role } = useStore();
+    const admin = role === "admin";
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("");
     const [modal, setModal] = useState(null);
@@ -33,6 +34,9 @@ export default function OrdersPage() {
             render: (o) => (
                 <div className="flex gap-1">
                     <IconBtn icon="bx-show" label="View" onClick={() => setModal({ type: "view", row: o })} />
+                    {admin && o.status !== "Cancelled" && (
+                        <IconBtn icon="bx-edit" label="Update" onClick={() => setModal({ type: "edit", row: o })} />
+                    )}
                     {OPEN_CLIENT.includes(o.status) && (
                         <>
                             <IconBtn icon="bx-package" label="Deliver" onClick={() => setModal({ type: "deliver", row: o })} />
@@ -56,18 +60,20 @@ export default function OrdersPage() {
             </FilterBar>
             <DataTable columns={columns} rows={rows} emptyText="No orders yet" />
 
-            {modal?.type === "new" && (
+            {(modal?.type === "new" || (admin && modal?.type === "edit")) && (
                 <FormModal
-                    title="New Client Order"
+                    title={modal.type === "edit" ? `Update Order #${modal.row.id}` : "New Client Order"}
+                    initial={modal.row}
+                    submitLabel={modal.type === "edit" ? "Update" : "Save"}
                     fields={[
                         { name: "client", label: "Client Name", required: true },
                         { name: "contact", label: "Client Contact", type: "tel", required: true },
                         { name: "enquiryRef", label: "Enquiry / Lead ID" },
                         { name: "productId", label: "Product / Item", required: true, options: inventory.map((p) => ({ value: p.id, label: `${p.name} (stock ${p.qty})` })) },
                         { name: "qty", label: "Quantity", type: "number", min: 1, required: true },
-                        { name: "dueDate", label: "Delivery Due Date", type: "date", min: today(), required: true },
+                        { name: "dueDate", label: "Delivery Due Date", type: "date", min: modal.type === "edit" ? undefined : today(), required: true },
                     ]}
-                    onSubmit={createClientOrder}
+                    onSubmit={(v) => (modal.type === "edit" ? updateClientOrder(modal.row.id, v) : createClientOrder(v))}
                     onClose={close}
                 />
             )}
