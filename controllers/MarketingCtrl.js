@@ -16,6 +16,7 @@ import {
 } from "../models/MarketingSchema.js"; // Adjust the path based on your project structure
 import { Op, fn, col } from "sequelize";
 import path from "path";
+import { fileURLToPath } from "url";
 import { sequelize } from "../db.js";
 import {
   SalesTeam,
@@ -45,6 +46,7 @@ import {
   validateTemplate,
 } from "../config/whatsapp.js";
 
+const MY_UPLOADS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/MyUploads");
 // configure SDK 
 mailchimp.setConfig({
   apiKey: process.env.MAILCHIMP_API_KEY,
@@ -77,6 +79,15 @@ const withClientAccess = async (req, filters) => {
     }
     : own;
   return { ...filters, [Op.and]: [...(filters[Op.and] ?? []), access] };
+};
+
+// Admin = Employee.master (same rule as the Attendance module)
+const isAdminUser = async (req) => {
+  const employee = await Employee.findOne({
+    where: { id: req.user.id, app_id: req.user.app_id },
+    attributes: ["master"],
+  });
+  return Boolean(employee?.master);
 };
 
 export const saveOrUpdateClient = async (req, res) => {
@@ -273,6 +284,7 @@ export const getAllClients = async (req, res) => {
       totalClients,
       totalPages: Math.ceil(totalClients / limit),
       currentPage: page,
+      isAdmin: await isAdminUser(req),  // add new line
     });
   } catch (error) {
     console.error("Error fetching clients:", error);
@@ -1222,655 +1234,70 @@ export const removeClientTeamMember = async (req, res) => {
   }
 };
 
-// exports.getAllLeads = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     // Get filters and pagination params from query
-//     let {
-//       page = 1,
-//       limit = 50,
-//       state,
-//       city,
-//       event_type,
-//       lead_status,
-//       priority,
-//       client_id,
-//     } = req.query;
-//     page = Math.max(1, Number(page) || 1);
-//     limit = Math.max(10, Number(limit) || 50); // Minimum 10 records per page
-//     const offset = (page - 1) * limit;
-
-//     const employeeState = await SalesTeam.findOne({
-//       where: { employee_id: req.user?.id },
-//       attributes: ["states"],
-//     });
-
-//     const employeeStates = Array.isArray(employeeState?.states)
-//       ? employeeState.states
-//       : [employeeState?.states];
-
-//     // Build filter conditions
-//     let whereCondition = { app_id: appId };
-//     if (state) whereCondition.state = state;
-//     else
-//       whereCondition.state = {
-//         [Op.or]: [{ [Op.in]: employeeStates }, { [Op.is]: null }],
-//       };
-//     if (city) whereCondition.city = city;
-//     if (event_type) whereCondition.event_type = event_type;
-//     if (lead_status) whereCondition.lead_status = lead_status;
-//     if (priority) whereCondition.priority = priority;
-//     if (client_id) whereCondition.client_id = client_id;
-
-//     // Fetch paginated leads
-//     const { rows: leads, count: totalLeads } = await Lead.findAndCountAll({
-//       where: whereCondition,
-//       order: [["createdAt", "DESC"]],
-//       limit,
-//       offset,
-//     });
-
-//     if (!leads.length && page > 1) {
-//       // If no leads found on a page beyond the first, redirect to first page
-//       return res.redirect(`/leads?page=1`);
-//     }
-
-//     return res.status(200).json({
-//       success: true,
-//       leads,
-//       totalLeads,
-//       totalPages: Math.ceil(totalLeads / limit),
-//       currentPage: page,
-//     });
-//   } catch (error) {
-//     console.error("Error fetching leads:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal server error",
-//       error: error.message,
-//     });
-//   }
-// };
-// // Update lead status
-// exports.updateLeadStatus = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { id } = req.params;
-//     const { lead_status } = req.body;
-
-//     if (!lead_status) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Lead status is required" });
-//     }
-
-//     const [updated] = await Lead.update(
-//       { lead_status },
-//       { where: { id, app_id: appId } }
-//     );
-
-//     if (!updated) {
-//       return res
-//         .status(404)
-//         .json({ success: false, message: "Lead not found or unauthorized" });
-//     }
-
-//     return res
-//       .status(200)
-//       .json({ success: true, message: "Lead status updated successfully" });
-//   } catch (error) {
-//     console.error("Error updating lead status:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal server error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// // Update lead priority
-// exports.updateLeadPriority = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { id } = req.params;
-//     const { priority } = req.body;
-
-//     if (!priority) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Priority is required" });
-//     }
-
-//     const [updated] = await Lead.update(
-//       { priority },
-//       { where: { id, app_id: appId } }
-//     );
-
-//     if (!updated) {
-//       return res
-//         .status(404)
-//         .json({ success: false, message: "Lead not found or unauthorized" });
-//     }
-
-//     return res
-//       .status(200)
-//       .json({ success: true, message: "Lead priority updated successfully" });
-//   } catch (error) {
-//     console.error("Error updating lead priority:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal server error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// // Get lead by ID
-// exports.getLeadById = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { id } = req.params;
-//     console.log("Lead ID:", id);
-//     const lead = await Lead.findOne({
-//       where: { id, app_id: appId },
-//       include: [
-//         // Include any related models if needed
-//       ],
-//     });
-
-//     if (!lead) {
-//       return res
-//         .status(404)
-//         .json({ success: false, message: "Lead not found" });
-//     }
-
-//     return res.status(200).json({
-//       success: true,
-//       data: lead,
-//     });
-//   } catch (error) {
-//     console.error("Error fetching lead:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// // ==================== Lead FollowUp Controllers ====================
-// exports.saveLeadFollowUp = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     const username = req.user?.username;
-//     const empName = req.user?.name;
-
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { lead_id, nextFollowUpTime, remark } = req.body;
-
-//     if (!lead_id || !nextFollowUpTime) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Missing required fields" });
-//     }
-
-//     // Create a new lead follow-up record
-//     const followUp = await LeadFollowUp.create({
-//       app_id: appId,
-//       lead_id,
-//       nextFollowUpTime,
-//       remark,
-//       empName,
-//       username,
-//     });
-
-//     // Update the `next_followup` field in the `Lead` table
-//     const lead = await Lead.update(
-//       { next_followup: nextFollowUpTime },
-//       { where: { id: lead_id } }
-//     );
-
-//     if (!lead[0]) {
-//       return res
-//         .status(404)
-//         .json({ success: false, message: "Lead not found" });
-//     }
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Lead follow-up saved and next follow-up updated successfully",
-//       data: followUp,
-//     });
-//   } catch (error) {
-//     console.error("Error saving lead follow-up:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// exports.getLeadFollowUps = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { leadId } = req.params;
-//     if (!leadId) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Lead ID is required" });
-//     }
-
-//     const followUps = await LeadFollowUp.findAll({
-//       where: { lead_id: leadId, app_id: appId },
-//       order: [["nextFollowUpTime", "DESC"]],
-//     });
-
-//     return res.status(200).json({ success: true, data: followUps });
-//   } catch (error) {
-//     console.error("Error fetching lead follow-ups:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// // ==================== Lead Interaction Controllers ====================
-// exports.saveLeadInteraction = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     const username = req.user?.username;
-//     const empName = req.user?.name;
-
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { lead_id, interaction_type, interaction_date, notes, outcome } =
-//       req.body;
-
-//     if (!lead_id || !interaction_type || !interaction_date || !outcome) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Missing required fields",
-//       });
-//     }
-
-//     // Create a new lead interaction record
-//     const interaction = await LeadInteraction.create({
-//       app_id: appId,
-//       lead_id,
-//       interaction_type,
-//       interaction_date,
-//       notes,
-//       outcome,
-//       username,
-//       empName,
-//     });
-
-//     // Update the `last_followup` field in the `Lead` table
-//     const lead = await Lead.update(
-//       { last_followup: interaction_date },
-//       { where: { id: lead_id } }
-//     );
-
-//     if (!lead[0]) {
-//       return res
-//         .status(404)
-//         .json({ success: false, message: "Lead not found" });
-//     }
-
-//     return res.status(200).json({
-//       success: true,
-//       message:
-//         "Interaction logged successfully and lead's last follow-up updated",
-//       data: interaction,
-//     });
-//   } catch (error) {
-//     console.error("Error saving lead interaction:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// exports.getLeadInteractions = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { leadId } = req.params;
-//     if (!leadId) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Lead ID is required" });
-//     }
-
-//     const interactions = await LeadInteraction.findAll({
-//       where: { lead_id: leadId, app_id: appId },
-//       order: [["interaction_date", "DESC"]],
-//     });
-
-//     return res.status(200).json({ success: true, data: interactions });
-//   } catch (error) {
-//     console.error("Error fetching lead interactions:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// // ==================== Lead Team Assignment Controllers ====================
-// exports.assignLeadTeamMember = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { lead_id, team_member_username, team_member_name, role } = req.body;
-
-//     if (!lead_id || !team_member_username || !team_member_name || !role) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "All fields are required",
-//       });
-//     }
-
-//     const assignment = await LeadTeamAssignment.create({
-//       app_id: appId,
-//       lead_id,
-//       team_member_username,
-//       team_member_name,
-//       role,
-//     });
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Team member assigned successfully",
-//       data: assignment,
-//     });
-//   } catch (error) {
-//     console.error("Error assigning team member:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// exports.getLeadTeamAssignments = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { leadId } = req.params;
-//     if (!leadId) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Lead ID is required" });
-//     }
-
-//     const assignments = await LeadTeamAssignment.findAll({
-//       where: { lead_id: leadId, app_id: appId },
-//       order: [["createdAt", "DESC"]],
-//     });
-
-//     return res.status(200).json({ success: true, data: assignments });
-//   } catch (error) {
-//     console.error("Error fetching lead team assignments:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// exports.removeLeadTeamMember = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { assignmentId, leadId } = req.params;
-
-//     const assignment = await LeadTeamAssignment.findOne({
-//       where: { id: assignmentId, lead_id: leadId, app_id: appId },
-//     });
-
-//     if (!assignment) {
-//       return res.status(404).json({
-//         success: false,
-//         message: "Team assignment not found",
-//       });
-//     }
-
-//     await assignment.destroy();
-//     return res.status(200).json({
-//       success: true,
-//       message: "Team member removed successfully",
-//     });
-//   } catch (error) {
-//     console.error("Error removing team member:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// exports.saveLeadQuotation = async (req, res) => {
-//   console.log(req.body);
-//   const t = await sequelize.transaction(); // Start transaction
-
-//   try {
-//     const appId = req.user?.app_id;
-//     const username = req.user?.username;
-
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { lead_id, quotation_date, details, amount } = req.body;
-
-//     if (!lead_id || !quotation_date || !details || !amount) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Missing required fields",
-//       });
-//     }
-
-//     const quotation = await LeadQuotation.create(
-//       {
-//         app_id: appId,
-//         lead_id,
-//         date: quotation_date,
-//         details,
-//         amount,
-//         status: "Not Accepted",
-//         sentBy: username,
-//       },
-//       { transaction: t }
-//     );
-
-//     await t.commit(); // Commit transaction
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Quotation saved successfully",
-//       data: quotation,
-//     });
-//   } catch (error) {
-//     await t.rollback(); // Rollback transaction on error
-//     console.error("Error saving quotation:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-// exports.getLeadQuotations = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { leadId } = req.params;
-//     if (!leadId) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Lead ID is required" });
-//     }
-
-//     const quotations = await LeadQuotation.findAll({
-//       where: { lead_id: leadId, app_id: appId },
-//       order: [["createdAt", "DESC"]],
-//     });
-
-//     return res.status(200).json({ success: true, data: quotations });
-//   } catch (error) {
-//     console.error("Error fetching lead quotations:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
-
-// exports.updateQuotationStatus = async (req, res) => {
-//   try {
-//     console.log(req.body);
-//     const { id } = req.params;
-//     const { status } = req.body;
-
-//     if (!["Accepted", "Not Accepted"].includes(status)) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Invalid status value" });
-//     }
-
-//     await LeadQuotation.update({ status }, { where: { id } });
-//     res.json({
-//       success: true,
-//       message: "Quotation status updated successfully",
-//     });
-//   } catch (error) {
-//     console.error("Error updating status:", error);
-//     res
-//       .status(500)
-//       .json({ success: false, message: "Failed to update status" });
-//   }
-// };
-
-// exports.getClientLeads = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { clientId } = req.params;
-//     if (!clientId) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Client ID is required" });
-//     }
-
-//     const leads = await Lead.findAll({
-//       where: { client_id: clientId, app_id: appId },
-//       attributes: [
-//         "id",
-//         "event_type",
-//         "venue",
-//         "event_date",
-//         "lead_source",
-//         "lead_status",
-//         "priority",
-//         "next_followup",
-//         "createdBy",
-//         "createdAt",
-//       ],
-//       order: [["createdAt", "DESC"]],
-//     });
-
-//     return res.status(200).json({ success: true, data: leads });
-//   } catch (error) {
-//     console.error("Error fetching client leads:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal Server Error",
-//       error: error.message,
-//     });
-//   }
-// };
+// Delete a client permanently (administrator only)
+export const deleteClient = async (req, res) => {
+  try {
+    const appId = req.user?.app_id;
+    if (!appId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: Please log in" });
+    }
+    if (!(await isAdminUser(req))) {
+      return res.status(403).json({ success: false, message: "Only an administrator can delete a client." });
+    }
+
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).json({ success: false, message: "Invalid client ID." });
+    }
+
+    const client = await Client.findOne({ where: { id, app_id: appId } });
+    if (!client) {
+      return res.status(404).json({ success: false, message: "Client not found." });
+    }
+
+    // const leadCount = await Lead.count({ where: { client_id: id, app_id: appId } });
+    // if (leadCount) {
+    //   return res.status(409).json({
+    //     success: false,
+    //     message: `This client has ${leadCount} ${leadCount === 1 ? "lead" : "leads"} linked and cannot be deleted.`,
+    //   });
+    // }
+
+    const documents = await ClientDocument.findAll({
+      where: { client_id: id, app_id: appId },
+      attributes: ["file_path"],
+      raw: true,
+    });
+
+    await sequelize.transaction(async (transaction) => {
+      const where = { client_id: id, app_id: appId };
+      // Delete Linked lead Records
+      await Lead.destroy({ where, transaction });
+
+      // Delete client-related records
+      await ClientFollowUp.destroy({ where, transaction });
+      await ClientInteraction.destroy({ where, transaction });
+      await ClientService.destroy({ where, transaction });
+      await ClientTeamAssignment.destroy({ where, transaction });
+      await ClientDocument.destroy({ where, transaction });
+      // Keep WhatsApp campaign history
+      await WaCampaignRecipient.update({ clientId: null }, { where: { clientId: id, app_id: appId }, transaction });
+
+      // Finally delete client
+      await client.destroy({ transaction });
+    });
+
+    // Best-effort cleanup of the uploaded files, after the database delete has succeeded
+    for (const doc of documents) {
+      fs.promises.unlink(path.join(MY_UPLOADS_DIR, path.basename(doc.file_path))).catch(() => { });
+    }
+
+    return res.status(200).json({ success: true, message: "Client deleted successfully." });
+  } catch (error) {
+    console.error("Error deleting client:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
 
 export const updateClientFollowUpStatus = async (req, res) => {
   try {
@@ -1916,51 +1343,6 @@ export const updateClientFollowUpStatus = async (req, res) => {
     });
   }
 };
-
-// exports.updateLeadFollowUpStatus = async (req, res) => {
-//   try {
-//     const appId = req.user?.app_id;
-//     if (!appId) {
-//       return res
-//         .status(401)
-//         .json({ success: false, message: "Unauthorized: Please log in" });
-//     }
-
-//     const { followUpId } = req.params; // follow-up ID from the route parameter
-//     const { status } = req.body; // new status value
-
-//     if (!status) {
-//       return res
-//         .status(400)
-//         .json({ success: false, message: "Follow-up status is required" });
-//     }
-
-//     // Update the follow-up record where the id and app_id match
-//     const [updated] = await LeadFollowUp.update(
-//       { status },
-//       { where: { id: followUpId, app_id: appId } }
-//     );
-
-//     if (!updated) {
-//       return res.status(404).json({
-//         success: false,
-//         message: "Follow-up not found or unauthorized",
-//       });
-//     }
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Follow-up status updated successfully",
-//     });
-//   } catch (error) {
-//     console.error("Error updating follow-up status:", error);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Internal server error",
-//       error: error.message,
-//     });
-//   }
-// };
 
 export const assignMarketingTeamMember = async (req, res) => {
   try {

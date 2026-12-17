@@ -8,10 +8,12 @@ import DataTable from "@/components/common/DataTable";
 import IconLink from "@/components/common/IconLink";
 import InlineSelect from "@/components/common/InlineSelect";
 import Loader from "@/components/common/Loader";
+import Modal from "@/components/common/Modal";
 import Pagination from "@/components/common/Pagination";
 import ViewToggle, { useViewMode } from "@/components/common/ViewToggle";
 import EmptyState from "@/components/feedback/EmptyState";
 import ErrorMessage from "@/components/feedback/ErrorMessage";
+import { useAction } from "@/hooks/useAction";
 import { useAsync } from "@/hooks/useAsync";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useLocations } from "@/hooks/useLocations";
@@ -37,13 +39,38 @@ export default function ClientListPage() {
   const [filters, setFilters] = useState(EMPTY_CLIENT_FILTERS);
   const [page, setPage] = useState(1);
   const [view, setView] = useViewMode("clients.view");
+  const [deleting, setDeleting] = useState(null); // client waiting for delete confirmation
+  const [run, busy] = useAction();
   const query = useDebounce(JSON.stringify(filters));
-  const { data, loading, error } = useAsync(() => clientApi.list({ ...JSON.parse(query), page, limit: 50 }), [query, page]);
+  const { data, loading, error, reload } = useAsync(() => clientApi.list({ ...JSON.parse(query), page, limit: 50 }), [query, page]);
+
+  const clients = data?.clients ?? [];
+  const isAdmin = Boolean(data?.isAdmin); // decided by the server; delete is hidden for everyone else
 
   const apply = (patch) => {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
   };
+
+  const confirmDelete = async () => {
+    const deleted = await run(() => clientApi.remove(deleting.id), { success: (r) => r.message });
+    setDeleting(null);
+    if (!deleted) return;
+    if (clients.length === 1 && page > 1) setPage((p) => p - 1); // last row of a later page
+    else reload();
+  };
+
+  const deleteIcon = (c) =>
+    isAdmin && (
+      <Button
+        variant="icon"
+        icon="bx-trash"
+        className="text-[#ff3e1d]"
+        title="Delete client"
+        aria-label={`Delete ${c.clientName}`}
+        onClick={() => setDeleting(c)}
+      />
+    );
 
   const columns = [
     { key: "id", header: "Client ID" },
@@ -58,10 +85,18 @@ export default function ClientListPage() {
     { key: "priority", header: "Priority", render: (c) => <InlineSelect label="Priority" value={c.priority} options={CLIENT_PRIORITIES} success={(r) => r.message} onSave={(v) => clientApi.setPriority(c.id, v)} /> },
     { key: "clientCategory", header: "Category", render: (c) => titleCase(c.clientCategory) },
     { key: "createdBy", header: "Created By" },
-    { key: "actions", header: "Actions", render: (c) => <IconLink to={`/marketing/add-client?id=${c.id}`} icon="bx-edit" label="Edit client" /> },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (c) => (
+        <div className="flex items-center gap-1">
+          <IconLink to={`/marketing/add-client?id=${c.id}`} icon="bx-edit" label="Edit client" />
+          {deleteIcon(c)}
+        </div>
+      ),
+    },
   ];
 
-  const clients = data?.clients ?? [];
   const statusSelect = (c) => <InlineSelect label="Status" value={c.clientStatus} options={CLIENT_STATUSES} success={(r) => r.message} onSave={(v) => clientApi.setStatus(c.id, v)} />;
   const prioritySelect = (c) => <InlineSelect label="Priority" value={c.priority} options={CLIENT_PRIORITIES} success={(r) => r.message} onSave={(v) => clientApi.setPriority(c.id, v)} />;
 
@@ -113,6 +148,11 @@ export default function ClientListPage() {
                 <Link to={`/marketing/add-client?id=${c.id}`} className="btn btn-outline btn-sm" aria-label={`Edit ${c.clientName}`}>
                   <i className="bx bx-edit" aria-hidden="true" /> Edit
                 </Link>
+                {isAdmin && (
+                  <Button variant="outline" size="sm" icon="bx-trash" className="col-span-2 text-[#ff3e1d]" aria-label={`Delete ${c.clientName}`} onClick={() => setDeleting(c)}>
+                    Delete
+                  </Button>
+                )}
               </div>
             </article>
           ))}
@@ -122,21 +162,42 @@ export default function ClientListPage() {
   );
 
   return (
-    <Card
-      title="All Clients"
-      bodyClassName=""
-      actions={
-        <>
-          <a className="btn btn-success" href={clientApi.exportUrl(filters)}><i className="bx bx-export" />Export</a>
-          <Button icon="bx-plus" onClick={() => navigate("/marketing/add-client")}>Client</Button>
-        </>
-      }
-    >
-      <ClientFilters filters={filters} onChange={apply}>
-        <ViewToggle view={view} onChange={setView} label="Clients view" className="self-end justify-self-start" />
-      </ClientFilters>
-      {view === "grid" ? cards : <DataTable columns={columns} rows={clients} loading={loading} error={error} emptyText="No clients found" />}
-      <Pagination page={page} totalPages={data?.totalPages} onChange={setPage} info={data ? `${data.totalClients} clients` : ""} />
-    </Card>
+    <>
+      <Card
+        title="All Clients"
+        bodyClassName=""
+        actions={
+          <>
+            <a className="btn btn-success" href={clientApi.exportUrl(filters)}><i className="bx bx-export" />Export</a>
+            <Button icon="bx-plus" onClick={() => navigate("/marketing/add-client")}>Client</Button>
+          </>
+        }
+      >
+        <ClientFilters filters={filters} onChange={apply}>
+          <ViewToggle view={view} onChange={setView} label="Clients view" className="self-end justify-self-start" />
+        </ClientFilters>
+        {view === "grid" ? cards : <DataTable columns={columns} rows={clients} loading={loading} error={error} emptyText="No clients found" />}
+        <Pagination page={page} totalPages={data?.totalPages} onChange={setPage} info={data ? `${data.totalClients} clients` : ""} />
+      </Card>
+
+      <Modal
+        open={Boolean(deleting)}
+        title="Delete Client"
+        onClose={() => !busy && setDeleting(null)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setDeleting(null)} disabled={busy}>Keep client</Button>
+            <Button variant="danger" icon="bx-trash" loading={busy} onClick={confirmDelete}>Delete</Button>
+          </>
+        }
+      >
+        <p>
+          Delete <strong>{deleting?.clientName}</strong> (Client ID {deleting?.id}) permanently?
+        </p>
+        <p className="mt-2 text-sm">
+          Its follow-ups, interactions, services, team assignments and documents will also be deleted. This cannot be undone. A client that has leads cannot be deleted.
+        </p>
+      </Modal>
+    </>
   );
 }

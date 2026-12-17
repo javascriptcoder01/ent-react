@@ -745,7 +745,7 @@ export const getUserMonth = asyncHandler(async (req, res) => {
         }),
     ]);
 
-    const historyRows = await addChangedByRole(appId, history);
+    const historyRows = await addChangedByRole(appId, history.map(toPlain));
     sendSuccess(res, {
         employee: profile(employee),
         month: value, ...view,

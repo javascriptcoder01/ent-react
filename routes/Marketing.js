@@ -42,6 +42,7 @@ import {
   getWaCampaigns,
   processWaCampaign,
   getWaCampaignRecipients,
+  deleteClient,
 } from "../controllers/MarketingCtrl.js";
 import { fileURLToPath } from "url";
 
@@ -84,6 +85,7 @@ router.post(
   uploadClientDocument
 );
 router.get("/client-documents/:clientId", getClientDocuments);
+router.delete("/client/:id", deleteClient);
 router.put("/update-client-followup-status/:id", updateClientFollowUpStatus);
 
 // router.get("/getAllLeads", getAllLeads);

@@ -8,6 +8,7 @@ export const clientApi = {
   list: (params) => apiClient.get(E.clients, params),
   exportUrl: (params) => downloadUrl(E.exportClients, params),
   byId: (id) => apiClient.get(E.clientById(id)).then((d) => d.data),
+  remove: (id) => apiClient.delete(E.deleteClient(id)),
   check: (query) => apiClient.post(E.checkClient, { query }),
   save: (data) => apiClient.post(E.saveClient, data),
   setStatus: (id, clientStatus) => apiClient.put(E.clientStatus(id), { clientStatus }),

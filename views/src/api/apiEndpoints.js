@@ -55,6 +55,7 @@ export const ENDPOINTS = {
     clients: "/marketing/get-clients",
     exportClients: "/marketing/export-clients",
     clientById: (id) => `/marketing/getClientDetails/${id}`,
+    deleteClient: (id) => `/marketing/client/${id}`,
     checkClient: "/marketing/check-client",
     clientStatus: (id) => `/marketing/update-client-status/${id}`,
     clientPriority: (id) => `/marketing/update-client-priority/${id}`,
