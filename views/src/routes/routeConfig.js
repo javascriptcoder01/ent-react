@@ -19,8 +19,11 @@ export const MENU = {
 
       "attendance-management": { href: "/management/attendance", name: "Attendance Management" },
       billbook: { href: "/management/billbook", name: "Bill Book Management" },
+
       // Personal ledger of party deals and daily expenses (the server allows master admins only)
       "daily-expenses": { href: "/management/daily-expenses", name: "Daily Expenses Management" },
+
+      "Stock-Management": { href: "/management/stock-management", name: "Stock Management" },
 
       // Admin: upload / edit the user manual PDFs (TutorialManagePage)
       tutorials: { href: "/management/tutorials", name: "Tutorials Management" },
@@ -89,6 +92,27 @@ export const MENU = {
     },
   },
 
+  stock: {
+    name: "Stock",
+    icon: "bx-box",
+    items: {
+      inventory: { href: "/stock/inventory", name: "Inventory" },
+      suppliers: { href: "/stock/suppliers", name: "Suppliers" },
+      manufacturers: { href: "/stock/manufacturers", name: "Manufacturers" },
+    },
+  },
+
+  orders: {
+    name: "Orders",
+    icon: "bx-receipt",
+    items: {
+      "supplier-orders": { href: "/orders/suppliers", name: "Supplier Orders" },
+      "manufacturer-orders": { href: "/orders/manufacturers", name: "Manufacturer Orders" },
+      "client-orders": { href: "/orders/clients", name: "Client Orders" },
+      "activity-logs": { href: "/orders/logs", name: "Activity Logs" },
+    },
+  },
+
   master: {
     name: "Master",
     icon: "bx-list-ul",
@@ -126,12 +150,11 @@ export function buildMenu(permissions = {}) {
 }
 
 // Modules offered on the permission screen
-export const PERMISSION_MODULES = Object.entries(MENU)
-  .map(([id, group]) => ({
-    id,
-    name: group.name,
-    subItems: Object.entries(group.items)
-      .filter(([, item]) => !item.hidden && !item.always)
-      .map(([subId, item]) => ({ id: subId, name: item.name })),
-  }))
+export const PERMISSION_MODULES = Object.entries(MENU).map(([id, group]) => ({
+  id,
+  name: group.name,
+  subItems: Object.entries(group.items)
+    .filter(([, item]) => !item.hidden && !item.always)
+    .map(([subId, item]) => ({ id: subId, name: item.name })),
+}))
   .filter((module) => module.subItems.length);

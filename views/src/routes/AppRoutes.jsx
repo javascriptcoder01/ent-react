@@ -8,7 +8,6 @@ import { HOME_PATH } from "@/features/auth/auth.constants";
 
 const page = (loader) => lazy(loader);
 
-// Paths are the same as the old EJS page routes, so bookmarks keep working
 const PAGES = [
   ["/admin/dashboard", page(() => import("@/features/dashboard/pages/DashboardPage"))],
   ["/dashboard", page(() => import("@/features/dashboard/pages/UserDashboardPage"))],
@@ -57,6 +56,18 @@ const PAGES = [
   ["/tutorials", page(() => import("@/features/tutorials/pages/TutorialsPage"))],
   ["/tutorials/:id", page(() => import("@/features/tutorials/pages/TutorialViewerPage"))],
   ["/management/tutorials", page(() => import("@/features/tutorials/pages/TutorialManagePage"))],
+
+  // Stock & Order dummy UI (sirf development me dikhega)
+
+  ["/stock/inventory", page(() => import("@/features/stock/pages/InventoryPage"))],
+  ["/stock/suppliers", page(() => import("@/features/stock/pages/SuppliersPage"))],
+  ["/stock/manufacturers", page(() => import("@/features/stock/pages/ManufacturersPage"))],
+  ["/orders/suppliers", page(() => import("@/features/stock/pages/SuppliersOrderPage"))],
+  ["/orders/manufacturers", page(() => import("@/features/stock/pages/ManufacturerOrderPage"))],
+  ["/orders/clients", page(() => import("@/features/stock/pages/OrdersPage"))],
+  ["/orders/logs", page(() => import("@/features/stock/pages/LogsPage"))],
+  ["/management/stock-management", page(() => import("@/features/stock/pages/StockManagementPage"))],
+
 ];
 
 const NotFoundPage = page(() => import("@/features/dashboard/pages/NotFoundPage"));

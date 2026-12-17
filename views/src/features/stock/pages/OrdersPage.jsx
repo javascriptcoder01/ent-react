@@ -1,0 +1,100 @@
+import { useState } from "react";
+import Badge from "@/components/common/Badge";
+import Button from "@/components/common/Button";
+import DataTable from "@/components/common/DataTable";
+import FilterBar from "@/components/common/FilterBar";
+import Input, { Select } from "@/components/common/Input";
+import { OPEN_CLIENT, STATUS_TONES, cancelClientOrder, createClientOrder, deliverClientOrder, today, useStore } from "../components/stockDummyData";
+import { DetailModal, FormModal, IconBtn, Page } from "../components/Modal";
+
+const STATUSES = ["Open", "Partially Delivered", "Delivered", "Cancelled"];
+
+export default function OrdersPage() {
+    const { clientOrders, inventory } = useStore();
+    const [search, setSearch] = useState("");
+    const [status, setStatus] = useState("");
+    const [modal, setModal] = useState(null);
+    const close = () => setModal(null);
+    const stock = (productId) => inventory.find((p) => p.id === productId)?.qty ?? 0;
+    const row = clientOrders.find((o) => o.id === modal?.row?.id);
+
+    const columns = [
+        { key: "id", header: "Order #" },
+        { key: "client", header: "Client" },
+        { key: "enquiryRef", header: "Enquiry / Lead ID" },
+        { key: "productName", header: "Item" },
+        { key: "qty", header: "Qty", render: (o) => `${o.qty} ${o.unit}` },
+        { key: "delivered", header: "Delivered" },
+        { key: "stock", header: "In Stock", render: (o) => stock(o.productId) },
+        { key: "dueDate", header: "Due Date" },
+        { key: "status", header: "Status", render: (o) => <Badge tone={STATUS_TONES[o.status]}>{o.status}</Badge> },
+        {
+            key: "actions", header: "Actions",
+            render: (o) => (
+                <div className="flex gap-1">
+                    <IconBtn icon="bx-show" label="View" onClick={() => setModal({ type: "view", row: o })} />
+                    {OPEN_CLIENT.includes(o.status) && (
+                        <>
+                            <IconBtn icon="bx-package" label="Deliver" onClick={() => setModal({ type: "deliver", row: o })} />
+                            <IconBtn icon="bx-x" label="Cancel order" onClick={() => window.confirm(`Cancel order #${o.id}?`) && cancelClientOrder(o.id)} />
+                        </>
+                    )}
+                </div>
+            ),
+        },
+    ];
+
+    const rows = clientOrders.filter(
+        (o) => `${o.id} ${o.client} ${o.enquiryRef} ${o.productName}`.toLowerCase().includes(search.toLowerCase()) && (!status || o.status === status),
+    );
+
+    return (
+        <Page title="Client Orders" permission="client-orders" actions={<Button icon="bx-plus" onClick={() => setModal({ type: "new" })}>Order</Button>}>
+            <FilterBar>
+                <Input type="search" placeholder="Search order, client, item" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Select placeholder="All Statuses" options={STATUSES.map((s) => ({ value: s, label: s }))} value={status} onChange={(e) => setStatus(e.target.value)} />
+            </FilterBar>
+            <DataTable columns={columns} rows={rows} emptyText="No orders yet" />
+
+            {modal?.type === "new" && (
+                <FormModal
+                    title="New Client Order"
+                    fields={[
+                        { name: "client", label: "Client Name", required: true },
+                        { name: "contact", label: "Client Contact", type: "tel", required: true },
+                        { name: "enquiryRef", label: "Enquiry / Lead ID" },
+                        { name: "productId", label: "Product / Item", required: true, options: inventory.map((p) => ({ value: p.id, label: `${p.name} (stock ${p.qty})` })) },
+                        { name: "qty", label: "Quantity", type: "number", min: 1, required: true },
+                        { name: "dueDate", label: "Delivery Due Date", type: "date", min: today(), required: true },
+                    ]}
+                    onSubmit={createClientOrder}
+                    onClose={close}
+                />
+            )}
+            {modal?.type === "deliver" && row && (
+                <FormModal
+                    title={`Deliver Order #${row.id} (pending ${row.qty - row.delivered}, stock ${stock(row.productId)})`}
+                    submitLabel="Mark Delivered"
+                    fields={[
+                        { name: "qty", label: "Delivery Qty", type: "number", min: 1, required: true },
+                        { name: "date", label: "Delivery Date", type: "date", max: today(), required: true },
+                    ]}
+                    initial={{ date: today() }}
+                    onSubmit={(v) => deliverClientOrder(row.id, v)}
+                    onClose={close}
+                />
+            )}
+            {modal?.type === "view" && row && (
+                <DetailModal
+                    title={`Order #${row.id}`}
+                    rows={[
+                        ["Client", row.client], ["Contact", row.contact], ["Enquiry / Lead ID", row.enquiryRef], ["Item", row.productName],
+                        ["Ordered", `${row.qty} ${row.unit}`], ["Delivered", row.delivered], ["Status", row.status], ["Due Date", row.dueDate],
+                        ["Created By", row.createdBy], ["Deliveries", row.deliveries.map((d) => `${d.date}: ${d.qty}`).join(", ")],
+                    ]}
+                    onClose={close}
+                />
+            )}
+        </Page>
+    );
+}
