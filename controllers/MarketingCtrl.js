@@ -15,6 +15,7 @@ import {
   CampaignRun,
 } from "../models/MarketingSchema.js"; // Adjust the path based on your project structure
 import { Op, fn, col } from "sequelize";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { sequelize } from "../db.js";
@@ -45,6 +46,7 @@ import {
   toIndianMobile,
   validateTemplate,
 } from "../config/whatsapp.js";
+import { ImportFileError, clientKey, parseClientSheet } from "../utils/marketing.js";
 
 const MY_UPLOADS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/MyUploads");
 // configure SDK 
@@ -328,6 +330,76 @@ const formatExportDate = (value, format = "DD-MM-YYYY") => {
   const date = moment(value);
   return date.isValid() ? date.format(format) : "";
 };
+
+const IMPORT_CHUNK = 500;
+const REPORT_LIMIT = 200;
+
+export const importClients = async (req, res) => {
+  try {
+    const appId = req.user?.app_id;
+    const username = req.user?.username;
+    if (!appId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: Please log in" });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "Choose an Excel or CSV file" });
+    }
+    const dryRun = ["1", "true"].includes(String(req.body?.dryRun));
+
+    // Duplicate rule is the same as saveOrUpdateClient: same name + phone number in this app
+    const existing = await Client.findAll({
+      where: { app_id: appId },
+      attributes: ["clientName", "phoneNumber"],
+      raw: true,
+    });
+    const existingKeys = new Set(existing.map((c) => clientKey(c.clientName, c.phoneNumber)));
+
+    const { total, toCreate, duplicates, errors } = parseClientSheet(req.file.buffer, { existingKeys, username });
+
+    let imported = 0;
+    if (!dryRun) {
+      for (let i = 0; i < toCreate.length; i += IMPORT_CHUNK) {
+        const chunk = toCreate.slice(i, i + IMPORT_CHUNK).map((c) => ({ ...c, app_id: appId }));
+        try {
+          await Client.bulkCreate(chunk, { validate: true });
+          imported += chunk.length;
+        } catch {
+          // One bad row must not block the rest: save this chunk row by row
+          for (const row of chunk) {
+            try {
+              await Client.create(row);
+              imported += 1;
+            } catch (err) {
+              errors.push({ row: null, name: row.clientName, phone: row.phoneNumber, reason: err.message });
+            }
+          }
+        }
+      }
+    }
+
+    const ready = dryRun ? toCreate.length : imported;
+    return res.status(200).json({
+      success: true,
+      dryRun,
+      message: dryRun
+        ? `${ready} clients are ready to import`
+        : `${imported} clients imported`,
+      total,
+      ready,
+      duplicates: duplicates.length,
+      errors: errors.length,
+      duplicateRows: duplicates.slice(0, REPORT_LIMIT),
+      errorRows: errors.slice(0, REPORT_LIMIT),
+    });
+  } catch (error) {
+    if (error instanceof ImportFileError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    console.error("Error importing clients:", error);
+    return res.status(500).json({ success: false, message: "Internal server error", error: error.message });
+  }
+};
+
 
 export const exportClients = async (req, res) => {
   try {

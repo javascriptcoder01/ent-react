@@ -1,0 +1,8 @@
+{
+    "ignore": [
+        "views",
+        "node_modules",
+        "public"
+    ],
+    "ext": "js,json"
+}

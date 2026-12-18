@@ -18,17 +18,19 @@ export const MENU = {
       permissions: { href: "/userPermissions", name: "Permissions", hidden: true },
 
       "attendance-management": { href: "/management/attendance", name: "Attendance Management" },
+
       billbook: { href: "/management/billbook", name: "Bill Book Management" },
 
       // Personal ledger of party deals and daily expenses (the server allows master admins only)
       "daily-expenses": { href: "/management/daily-expenses", name: "Daily Expenses Management" },
 
-      "Stock-Management": { href: "/management/stock-management", name: "Stock Management" },
+      "stock-management": { href: "/management/stock-management", name: "Stock Management" },
 
       // Admin: upload / edit the user manual PDFs (TutorialManagePage)
       tutorials: { href: "/management/tutorials", name: "Tutorials Management" },
     },
   },
+
   hr: {
     name: "HR",
     icon: "bx-group",
@@ -40,6 +42,7 @@ export const MENU = {
       attendance: { href: "/hr/attendance", name: "Attendance" },
     },
   },
+
   marketing: {
     name: "Marketing",
     icon: "bx-trending-up",
@@ -53,6 +56,7 @@ export const MENU = {
       "social-media": { href: "/marketing/social-media", name: "Social Media" },
     },
   },
+
   sales: {
     name: "Sales",
     icon: "bx-cart",
@@ -63,6 +67,7 @@ export const MENU = {
       revenue: { href: "/sales/revenue", name: "Revenue" },
     },
   },
+
   operations: {
     name: "Operations",
     icon: "bx-cog",
@@ -72,6 +77,7 @@ export const MENU = {
       schedule: { href: "/operations/schedule", name: "Schedule" },
     },
   },
+
   accounts: {
     name: "Accounts",
     icon: "bx-wallet",

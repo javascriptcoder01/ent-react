@@ -43,6 +43,7 @@ import {
   processWaCampaign,
   getWaCampaignRecipients,
   deleteClient,
+  importClients,
 } from "../controllers/MarketingCtrl.js";
 import { fileURLToPath } from "url";
 
@@ -59,11 +60,19 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage: storage });
 
+const uploadSheet = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
 
 
 router.post("/saveClient", saveOrUpdateClient);
+
 router.get("/get-clients", getAllClients);
 router.get("/export-clients", exportClients);
+router.post(
+  "/import-clients",
+  uploadSheet.single("sheet"),
+  importClients
+);
 router.put("/update-client-status/:id", updateClientStatus);
 router.put("/update-client-priority/:id", updateClientPriority);
 router.get("/getClientDetails/:id", getClientById);

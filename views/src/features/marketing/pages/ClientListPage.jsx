@@ -20,6 +20,7 @@ import { useLocations } from "@/hooks/useLocations";
 import { CLIENT_PRIORITIES, CLIENT_STATUSES, PRIORITY_TONES, STATUS_TONES } from "@/utils/constants";
 import { formatDate, titleCase } from "@/utils/formatters";
 import ClientFilters, { EMPTY_CLIENT_FILTERS } from "../components/ClientFilters";
+import ClientImportModal from "../components/ClientImportModal";
 
 function CardRow({ icon, label, children }) {
   return (
@@ -40,6 +41,7 @@ export default function ClientListPage() {
   const [page, setPage] = useState(1);
   const [view, setView] = useViewMode("clients.view");
   const [deleting, setDeleting] = useState(null); // client waiting for delete confirmation
+  const [importing, setImporting] = useState(false); // import dialog open
   const [run, busy] = useAction();
   const query = useDebounce(JSON.stringify(filters));
   const { data, loading, error, reload } = useAsync(() => clientApi.list({ ...JSON.parse(query), page, limit: 50 }), [query, page]);
@@ -169,6 +171,7 @@ export default function ClientListPage() {
         actions={
           <>
             <a className="btn btn-success" href={clientApi.exportUrl(filters)}><i className="bx bx-export" />Export</a>
+            <Button variant="outline" icon="bx-import" onClick={() => setImporting(true)}>Import</Button>
             <Button icon="bx-plus" onClick={() => navigate("/marketing/add-client")}>Client</Button>
           </>
         }
@@ -198,6 +201,15 @@ export default function ClientListPage() {
           Its follow-ups, interactions, services, team assignments and documents will also be deleted. This cannot be undone. A client that has leads cannot be deleted.
         </p>
       </Modal>
+
+      <ClientImportModal
+        open={importing}
+        onClose={() => setImporting(false)}
+        onImported={() => {
+          if (page > 1) setPage(1);
+          else reload();
+        }}
+      />
     </>
   );
 }
