@@ -71,6 +71,7 @@ export const ENDPOINTS = {
     sendCampaign: "/marketing/send-email-campaign",
     campaigns: "/marketing/get-campaigns",
     campaignReport: (id) => `/marketing/get-campaign-report/${id}`,
+    waImportReport: (id) => `/marketing/whatsapp/campaigns/${id}/import-report`,
   },
 
   whatsapp: {

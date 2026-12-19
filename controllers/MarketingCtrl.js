@@ -47,6 +47,8 @@ import {
   validateTemplate,
 } from "../config/whatsapp.js";
 import { ImportFileError, clientKey, parseClientSheet } from "../utils/marketing.js";
+import { ReportFileError, parseAuthkeyReport, planUpdates } from "../utils/waReport.js";
+import { GENERIC_FAIL } from "../utils/waStatus.js";
 
 const MY_UPLOADS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../public/MyUploads");
 // configure SDK 
@@ -2367,5 +2369,59 @@ export const getWaCampaignRecipients = async (req, res) => {
   } catch (error) {
     console.error("Error fetching WhatsApp campaign recipients:", error);
     return res.status(500).json({ success: false, message: "Internal Server Error", error: error.message });
+  }
+};
+
+export const importWaReport = async (req, res) => {
+  try {
+    const appId = req.user?.app_id;
+    if (!appId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: Please log in" });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "Choose the Authkey report file" });
+    }
+
+    const campaign = await WaCampaign.findOne({ where: { app_id: appId, id: req.params.id } });
+    if (!campaign) {
+      return res.status(404).json({ success: false, message: "Campaign not found" });
+    }
+
+    const reportRows = parseAuthkeyReport(req.file.buffer);
+    const recipients = await WaCampaignRecipient.findAll({
+      where: {
+        app_id: appId,
+        campaignId: campaign.id,
+        [Op.or]: [
+          { status: { [Op.in]: ["sent", "delivered", "read"] } },
+          { status: "failed", error: { [Op.in]: [GENERIC_FAIL, "Delivery failed"] } }, // failed without a real reason
+        ],
+      },
+      attributes: ["id", "mobile", "status", "error", "sentAt"],
+      raw: true,
+    });
+
+    const { plan, notInReport } = planUpdates(recipients, reportRows);
+    const done = { delivered: 0, read: 0, failed: 0, reasonFilled: 0 };
+    for (const { id, change } of plan) {
+      await WaCampaignRecipient.update(change, { where: { id, app_id: appId } });
+      done[change.status ?? "reasonFilled"] += 1; // no status in `change` = only the failure reason was filled in
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: plan.length
+        ? `${plan.length} message(s) updated: ${done.delivered} delivered, ${done.read} read, ${done.failed} failed, ${done.reasonFilled} failure reason(s) added. ${notInReport} not found in the report.`
+        : `No changes. ${notInReport} message(s) not found in the report.`,
+      updated: plan.length,
+      ...done,
+      notInReport,
+    });
+  } catch (error) {
+    if (error instanceof ReportFileError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    console.error("Error importing WhatsApp report:", error);
+    return res.status(500).json({ success: false, message: "Internal server error", error: error.message });
   }
 };

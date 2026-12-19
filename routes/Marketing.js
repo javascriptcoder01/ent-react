@@ -44,6 +44,7 @@ import {
   getWaCampaignRecipients,
   deleteClient,
   importClients,
+  importWaReport,
 } from "../controllers/MarketingCtrl.js";
 import { fileURLToPath } from "url";
 
@@ -135,5 +136,6 @@ router.delete("/whatsapp/templates/:wid", deleteWaTemplate);
 router.post("/whatsapp/send", createWaCampaign);
 router.get("/whatsapp/campaigns", getWaCampaigns);
 router.post("/whatsapp/campaigns/:id/process", processWaCampaign);
+router.post("/whatsapp/campaigns/:id/import-report", uploadSheet.single("sheet"), importWaReport);
 router.get("/whatsapp/campaigns/:id/recipients", getWaCampaignRecipients);
 export { router };
