@@ -5,19 +5,26 @@ import path from "path";
 import { Op } from "sequelize";
 import { toIndianMobile } from "../config/whatsapp.js";
 import { WaCampaignRecipient } from "../models/MgmtSchema.js";
-import { mapStatus, nextState, parseEvent } from "../utils/waStatus.js";
+import { friendlyReason, mapStatus, nextState, parseEvent } from "../utils/waStatus.js";
 
 const router = express.Router();
 const LOG_FILE = path.join(process.cwd(), "authkey-webhook.log");
 
-// Authkey may send JSON, form data or a GET with a query string, so accept all of them
+// Authkey drops the "?token=..." part when it POSTs, so the token is accepted in the path too:
+//   https://erp.anantahospitality.com/api/webhooks/authkey/<token>      (use this one in Authkey)
+//   https://erp.anantahospitality.com/api/webhooks/authkey?token=<token> (still works, e.g. in a browser test)
+// JSON, form data or a GET with a query string are all accepted.
 router.all(
-    "/authkey",
+    ["/authkey", "/authkey/:token"],
     express.json({ type: ["application/json", "text/json"], limit: "1mb" }),
     express.urlencoded({ extended: true, limit: "1mb" }),
     async (req, res) => {
         const expected = process.env.WA_WEBHOOK_TOKEN;
-        if (!expected || req.query.token !== expected) return res.status(401).json({ success: false });
+        const given = req.params.token ?? req.query.token;
+        if (!expected || given !== expected) {
+            console.log("AUTHKEY WEBHOOK rejected (token missing or wrong):", req.method, JSON.stringify(req.body ?? {}).slice(0, 300));
+            return res.status(401).json({ success: false });
+        }
 
         const { token, ...query } = req.query; // never write the secret to the log
         const event = parseEvent(query, req.body);
@@ -36,7 +43,7 @@ router.all(
                     where: { mobile, status: { [Op.in]: ["sent", "delivered", "read"] } },
                     order: [["id", "DESC"]],
                 });
-                const change = row && nextState(row.status, target, event.reason);
+                const change = row && nextState(row.status, target, friendlyReason(event.reason));
                 if (change) await row.update(change);
             }
         } catch (error) {

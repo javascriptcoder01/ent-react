@@ -50,3 +50,13 @@ export function nextState(current, target, reason = "") {
     if (RANK[current] && RANK[target] > RANK[current]) return { status: target, error: null };
     return null;
 }
+
+// Authkey / Meta failure text -> short message for the Error column
+export function friendlyReason(raw) {
+    const s = text(raw);
+    if (!s) return "";
+    if (/^invalid recipient/i.test(s)) return "Not on WhatsApp (Invalid Recipient)";
+    if (/^per-user messaging rate limit/i.test(s)) return "Meta rate limit (try again later)";
+    if (/experiment/i.test(s)) return "Meta experiment block (try again later)";
+    return s.slice(0, 200);
+}
