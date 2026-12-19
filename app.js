@@ -20,6 +20,7 @@ import { router as AdminDashboard } from "./routes/AdminDashboard.js";
 import { router as Tutorial } from "./routes/Tutorial.js";
 import { authenticateUser } from "./middleware/authentication.js";
 import { startAttendanceJobs } from "./jobs/index.js";
+import { router as waWebhookRouter } from "./routes/webhook.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.join(__dirname, "views", "dist"); // React production build
@@ -35,6 +36,7 @@ app.use(express.static(path.join(__dirname, "public"))); // uploads, images, jso
 // ---------- REST API (everything lives under /api) ----------
 const api = express.Router();
 
+app.use("/api/webhooks", waWebhookRouter);
 api.use((req, res, next) => {
   if (["/login", "/logoutFromEverywhere"].includes(req.path)) {
     return next(); // Skip authentication for these routes

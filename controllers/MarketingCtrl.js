@@ -2318,7 +2318,7 @@ export const processWaCampaign = async (req, res) => {
       // Delay set: one message at a time, `gap` ms apart, for at most PACED_BUDGET_MS per call.
       // The first wait also covers the gap after the previous call's last message
       // (+1 s because DATETIME keeps whole seconds only).
-      const last = await WaCampaignRecipient.max("updatedAt", {
+      const last = await WaCampaignRecipient.max("sentAt", {
         where: { campaignId, status: { [Op.in]: ["sent", "delivered", "read", "failed"] } },
       });
       const started = Date.now();
