@@ -7,8 +7,9 @@ import EmptyState from "@/components/feedback/EmptyState";
 /**
  * columns: [{ key, header, render?(row), className? }]
  * pageSize enables client-side pagination (omit it for server-paged lists)
+ * maxHeight (optional, e.g. "60rem") makes the table body scroll vertically inside the card with a hidden scrollbar
  */
-export default function DataTable({ columns, rows, loading, error, emptyText = "No records found", rowKey = (r) => r.id, pageSize }) {
+export default function DataTable({ columns, rows, loading, error, emptyText = "No records found", rowKey = (r) => r.id, pageSize, maxHeight }) {
   const [page, setPage] = useState(1);
   const totalPages = pageSize ? Math.max(1, Math.ceil(rows.length / pageSize)) : 1;
 
@@ -20,7 +21,10 @@ export default function DataTable({ columns, rows, loading, error, emptyText = "
 
   return (
     <>
-      <div className="overflow-x-auto">
+      <div
+        className={maxHeight ? "overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-surface" : "overflow-x-auto"}
+        style={maxHeight ? { maxHeight } : undefined}
+      >
         <table className="table">
           <thead>
             <tr>

@@ -8,10 +8,6 @@ import { RetryError } from "./CampaignDetails";
 
 const PAGE_SIZE = 10;
 
-/**
- * Searchable, paged campaign list with a banner, Export and "+ Campaign".
- * searchText(row) -> string; onExport(filteredRows); onPageRows(visibleRows) is optional; children = detail panel
- */
 export default function CampaignProgressCard({ title, note, columns, rows, loading, error, searchText, onExport, exporting, onNew, onPageRows, onRetry, children }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);

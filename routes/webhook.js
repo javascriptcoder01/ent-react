@@ -32,7 +32,7 @@ router.all(
 
         // Raw copy of every event, so a wrong field name can be found later
         const line = JSON.stringify({ at: new Date().toISOString(), method: req.method, query, body: req.body, parsed: event, target });
-        console.log("AUTHKEY WEBHOOK:", line);
+        // console.log("AUTHKEY WEBHOOK:", line);
         fs.appendFile(LOG_FILE, line + "\n", () => { });
 
         try {
