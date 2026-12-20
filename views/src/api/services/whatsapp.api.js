@@ -12,4 +12,5 @@ export const whatsappApi = {
     campaigns: () => apiClient.get(W.campaigns),
     process: (id) => apiClient.post(W.process(id)),
     recipients: (id) => apiClient.get(W.recipients(id)),
+    balance: () => apiClient.get(W.balance),
 };

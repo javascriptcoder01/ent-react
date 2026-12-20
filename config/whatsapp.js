@@ -17,6 +17,8 @@ export const BODY_LIMIT = 1024;
 const STATUS = { 0: "Pending", 1: "Approved", 2: "Rejected", 3: "Pending", 4: "Rejected" };
 const LANG = { en: "English", en_US: "English (US)", hi: "Hindi" };
 
+export const COST_PER_MESSAGE = 0.95; // INR charged by Authkey per WhatsApp message
+
 export const isAuthkeyConfigured = () => Boolean(process.env.AUTHKEY_API_KEY);
 
 // ---------- One HTTP helper for every Authkey call ----------
@@ -34,6 +36,53 @@ async function authkeyPost(url, body) {
     let data = text;
     try { data = JSON.parse(text); } catch { /* plain text */ }
     return { ok: res.ok, status: res.status, data };
+}
+
+// ---------- Wallet balance ----------
+const BALANCE = { URL: "https://authkey.io/restapi/getbalance.php", CACHE_MS: 4000 };
+let balanceCache = { at: 0, value: null, pending: null };
+
+// Returns { balance, currency }. Results are cached for a few seconds and concurrent calls share one request,
+// so many open browsers never send more than one request per cache window to Authkey.
+export function fetchBalance({ force = false } = {}) {
+    const now = Date.now();
+    if (!force && balanceCache.value && now - balanceCache.at < BALANCE.CACHE_MS) return Promise.resolve(balanceCache.value);
+    if (balanceCache.pending) return balanceCache.pending;
+
+    balanceCache.pending = (async () => {
+        try {
+            const url = `${BALANCE.URL}?authkey=${encodeURIComponent(process.env.AUTHKEY_API_KEY)}`;
+            const res = await fetch(url, { method: "POST", signal: AbortSignal.timeout(AUTHKEY.TIMEOUT_MS) });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success || !Number.isFinite(Number(data.balance))) {
+                throw Object.assign(new Error("Could not fetch balance from Authkey"), { status: 502 });
+            }
+            balanceCache = { at: Date.now(), value: { balance: Number(data.balance), currency: data.currency ?? "INR" }, pending: null };
+            return balanceCache.value;
+        } finally {
+            balanceCache.pending = null;
+        }
+    })();
+    return balanceCache.pending;
+}
+
+// Throws (status 402) when the wallet cannot pay for `count` messages.
+// If Authkey cannot be reached the check is skipped, so a balance outage never blocks sending.
+export async function assertBalance(count) {
+    let balance;
+    try {
+        ({ balance } = await fetchBalance({ force: true }));
+    } catch (err) {
+        console.error("BALANCE CHECK SKIPPED:", err.message);
+        return;
+    }
+    const needed = Math.round(count * COST_PER_MESSAGE * 100) / 100;
+    if (balance < needed) {
+        throw Object.assign(
+            new Error(`Insufficient Authkey balance. Required: ₹${needed.toFixed(2)} for ${count} message(s), available: ₹${balance.toFixed(2)}`),
+            { status: 402 },
+        );
+    }
 }
 
 // ---------- Templates: fetch all from Authkey ----------

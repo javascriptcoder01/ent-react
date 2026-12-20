@@ -39,6 +39,9 @@ import {
   MAX_RECIPIENTS,
   PACED_BUDGET_MS,
   countVariables,
+  fetchBalance,
+  COST_PER_MESSAGE,
+  assertBalance,
   fetchTemplates,
   isAuthkeyConfigured,
   pickTemplate,
@@ -2104,6 +2107,20 @@ export const deleteWaTemplate = async (req, res) => {
   }
 };
 
+// ---------- Balance: fetch from Authkey ----------
+export const getWaBalance = async (req, res) => {
+  try {
+    if (!isAuthkeyConfigured()) {
+      return res.status(503).json({ success: false, message: "Authkey is not configured" });
+    }
+    const { balance, currency } = await fetchBalance();
+    res.json({ success: true, balance, currency, costPerMessage: COST_PER_MESSAGE });
+  } catch (err) {
+    console.error("WA BALANCE ERROR:", err.message);
+    res.status(err.status || 502).json({ success: false, message: "Could not fetch Authkey balance" });
+  }
+};
+
 // ---------- Campaign: create + queue recipients (NOTHING is sent here) ----------
 export const createWaCampaign = async (req, res) => {
   try {
@@ -2163,6 +2180,10 @@ export const createWaCampaign = async (req, res) => {
       return res.status(400).json({ success: false, message: "No recipients found" });
     }
 
+    // Only valid, unique mobiles are sent (and billed); stop early when the Authkey wallet cannot cover them
+    const billable = new Set(people.map((p) => toIndianMobile(p.phone)).filter(Boolean)).size;
+    await assertBalance(billable);
+
     const result = await sequelize.transaction(async (transaction) => {
       const campaign = await WaCampaign.create(
         {
@@ -2208,6 +2229,9 @@ export const createWaCampaign = async (req, res) => {
 
     return res.status(200).json({ success: true, message: "Campaign created", ...result });
   } catch (error) {
+    if (error.status === 402) {
+      return res.status(402).json({ success: false, message: error.message });
+    }
     console.error("Error creating WhatsApp campaign:", error);
     return res.status(500).json({ success: false, message: "Internal Server Error", error: error.message });
   }

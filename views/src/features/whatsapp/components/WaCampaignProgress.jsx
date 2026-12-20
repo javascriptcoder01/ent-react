@@ -156,6 +156,7 @@ export default function WaCampaignProgress({ selectedId, onSelect }) {
                     ]}
                     onExport={(rows) => exportMessages(selected.id, rows)}
                     onClose={() => onSelect(null)}
+                    showBalance
                 />
             )}
         </CampaignProgressCard>

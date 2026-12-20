@@ -9,6 +9,7 @@ import EmptyState from "@/components/feedback/EmptyState";
 import ErrorMessage from "@/components/feedback/ErrorMessage";
 import WaPanel from "@/features/whatsapp/components/WaPanel";
 import { WaBadge } from "@/features/whatsapp/components/WaUi";
+import { useWaBalance } from "@/hooks/useWaBalance";
 import { titleCase } from "@/utils/formatters";
 import ProgressBar from "./ProgressBar";
 
@@ -72,6 +73,43 @@ function Tile({ status, value, label, pct, tone, bar, active, onClick }) {
   );
 }
 
+// Authkey wallet card (same look as the status cards). The line shows how much of the balance the
+// messages still waiting to be sent will use; the card turns red when the balance is low or cannot cover them.
+const LOW_BALANCE = 200;
+function BalanceTile({ pendingMessages }) {
+  const { balance, costPerMessage, loading, error } = useWaBalance();
+  const known = balance !== null;
+  const pendingCost = pendingMessages * costPerMessage;
+  const pct = known && balance > 0 ? Math.min(100, Math.round((pendingCost / balance) * 100)) : known ? 100 : 0;
+  const low = known && (balance < LOW_BALANCE || pendingCost > balance);
+  const tone = low ? "bg-red-50 text-red-600" : "bg-amber-50 text-amber-600";
+  const bar = low ? "bg-red-500" : "bg-amber-500";
+  const title = known ? `Pending messages will use about ₹${pendingCost.toFixed(2)} of the balance` : "Authkey balance";
+
+  return (
+    <div title={known && !error ? `${title} (live)` : title} className={`group relative flex min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl border border-current/15 px-3.5 py-3 text-left shadow-sm ${tone}`}>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-br from-white/40 to-transparent" />
+
+      <span className="relative flex items-center gap-2.5">
+        <span className="relative grid size-8 shrink-0 place-items-center rounded-lg bg-white/80 text-base text-current shadow-sm" aria-hidden="true">
+          <i className="bx bx-wallet" />
+          {known && !error && <span className="absolute -top-1 -right-1 size-2.5 animate-pulse rounded-full bg-current ring-2 ring-white" />}
+        </span>
+        <span className="flex-1 text-xs font-semibold tracking-wide whitespace-nowrap uppercase">Balance</span>
+        <span className="shrink-0 text-xl leading-none font-bold tabular-nums">
+          {known ? `₹${balance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : loading ? "..." : "—"}
+        </span>
+      </span>
+
+      <span className="relative h-2 overflow-hidden rounded-full bg-white/70" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`Pending messages use ${pct}% of the balance`}>
+        <span className={`relative block h-full rounded-full ${bar} transition-all duration-700 ease-out`} style={{ width: `${pct}%`, opacity: 0.55 + (pct / 100) * 0.45 }}>
+          <span aria-hidden="true" className="absolute inset-0 rounded-full bg-linear-to-r from-white/35 via-transparent to-black/10" />
+        </span>
+      </span>
+    </div>
+  );
+}
+
 const GRID_PAGE_SIZE = 12;
 const cellValue = (column, row) => (column.render ? column.render(row) : row[column.key]);
 
@@ -131,7 +169,7 @@ function MessageGrid({ rows, allRows, columns, tones, bars, loading }) {
   );
 }
 
-export default function CampaignDetails({ title, icon, subtitle, badge, statuses, counts, total, rows, loading, error, onRetry, warning, columns, onExport, onClose }) {
+export default function CampaignDetails({ title, icon, subtitle, badge, statuses, counts, total, rows, loading, error, onRetry, warning, columns, onExport, onClose, showBalance = false }) {
   const [filter, setFilter] = useState("");
   const [view, setView] = useViewMode("campaign.messages.view"); // list (table) or grid (cards)
   const processed = total - (counts.queued ?? 0) - (counts.sending ?? 0);
@@ -180,6 +218,7 @@ export default function CampaignDetails({ title, icon, subtitle, badge, statuses
             {statuses.map(([status, tone, bar]) => (
               <Tile key={status} status={status} value={counts[status] ?? 0} label={titleCase(status)} pct={percent(counts[status] ?? 0, total)} tone={tone} bar={bar} active={filter === status} onClick={() => setFilter(status)} />
             ))}
+            {showBalance && <BalanceTile pendingMessages={(counts.queued ?? 0) + (counts.sending ?? 0)} />}
           </div>
 
           <div className="my-4 flex flex-wrap items-center gap-3">

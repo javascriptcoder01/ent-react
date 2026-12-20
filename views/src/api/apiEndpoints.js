@@ -79,6 +79,7 @@ export const ENDPOINTS = {
     template: (wid) => `/marketing/whatsapp/templates/${encodeURIComponent(wid)}`,
     sync: "/marketing/whatsapp/templates/sync",
     send: "/marketing/whatsapp/send",
+    balance: "/marketing/whatsapp/balance",
     campaigns: "/marketing/whatsapp/campaigns",
     process: (id) => `/marketing/whatsapp/campaigns/${id}/process`,
     recipients: (id) => `/marketing/whatsapp/campaigns/${id}/recipients`,
