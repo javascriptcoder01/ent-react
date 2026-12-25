@@ -20,7 +20,7 @@ export default function LogsPage() {
     const [user, setUser] = useState("");
     const rows = logs.filter((l) => `${l.module} ${l.action} ${l.details}`.toLowerCase().includes(search.toLowerCase()) && (!user || l.user === user));
     return (
-        <Page title="Activity Logs" adminOnly>
+        <Page title="Activity Logs" permission="activity-logs">
             <FilterBar>
                 <Input type="search" placeholder="Search logs" value={search} onChange={(e) => setSearch(e.target.value)} />
                 <Select placeholder="All Users" options={["Admin", "Employee"].map((u) => ({ value: u, label: u }))} value={user} onChange={(e) => setUser(e.target.value)} />

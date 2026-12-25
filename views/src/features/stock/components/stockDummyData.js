@@ -18,15 +18,15 @@ export const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
 let state = {
     role: "admin", // "admin" | "employee" | "noaccess"  (replace with your auth)
     suppliers: [
-        { id: 1, name: "Sharma Rubber Traders", contactPerson: "R. Sharma", contact: "9800000001", email: "sales@sharma.example", address: "Burari, Delhi", gst: "", category: "Consumables", leadDays: 5, paymentTerms: "15 Days Credit", status: "Active" },
+        { id: 1, name: "Sharma Rubber Traders", contactPerson: "R. Sharma", contact: "9800000001", email: "sales@sharma.example", address: "Burari, Delhi", gst: "", category: "Oil Seal", leadDays: 5, paymentTerms: "15 Days Credit", status: "Active" },
     ],
     manufacturers: [
         { id: 1, name: "Delta Polymer Works", contactPerson: "A. Khan", contact: "9800000002", email: "orders@delta.example", address: "Sahibabad, Ghaziabad", gst: "", category: "Oil Seal", leadDays: 15, moq: 500, paymentTerms: "Advance", status: "Active" },
     ],
     inventory: [
-        { id: 1, sku: "OS-25-52-7", name: "Oil Seal BW 25-52-7", category: "Oil Seal", size: "25 x 52 x 7 mm", spec: "NBR, Double Lip", unit: "Piece", qty: 120, reorder: 50, price: 22, rack: "A-01" },
-        { id: 2, sku: "VB-B52", name: "V-Belt B52", category: "V-Belt", size: "B52 (17 x 11 mm)", spec: "Classical, Wrapped", unit: "Piece", qty: 18, reorder: 25, price: 260, rack: "B-03" },
-        { id: 3, sku: "CN-GRS-1", name: "Grease 1 Kg", category: "Consumables", size: "1 Kg", spec: "", unit: "Packet", qty: 40, reorder: 10, price: 180, rack: "C-02" },
+        { id: 1, sku: "OS-25-52-7", name: "Oil Seal BW 25-52-7", category: "Oil Seal", size: "25 x 52 x 7 mm", spec: "NBR", unit: "Piece", qty: 120, reorder: 50, price: 22, rack: "A-01" },
+        { id: 2, sku: "VB-B52", name: "V-Belt B52", category: "V-Belt", size: "B52 (17 x 11 mm)", spec: "NBR", unit: "Piece", qty: 18, reorder: 25, price: 260, rack: "B-03" },
+        { id: 3, sku: "OS-30-52-7", name: "Oil Seal BW 30-52-7", category: "Oil Seal", size: "30 x 52 x 7 mm", spec: "Viton", unit: "Piece", qty: 40, reorder: 10, price: 45, rack: "A-02" },
     ],
     supplierOrders: [],
     manufacturerOrders: [],
@@ -63,16 +63,18 @@ const positive = (n, label) => {
 
 const LABELS = { suppliers: "Suppliers", manufacturers: "Manufacturers", inventory: "Inventory", supplierOrders: "Supplier Orders", manufacturerOrders: "Manufacturer Orders", clientOrders: "Client Orders" };
 
-/* ---------- Suppliers, Manufacturers, Inventory (Admin) ---------- */
+/* ---------- Suppliers, Manufacturers, Inventory ---------- */
+// Page already checks the permission. Only Admin can set or change the price.
 export function saveRecord(key, record) {
-    requireAdmin();
     if (record.id) {
         const old = find(key, record.id);
-        commit({ [key]: replace(key, record.id, record) });
-        const changes = Object.keys(record).filter((k) => String(old[k]) !== String(record[k])).map((k) => `${k}: ${old[k]} → ${record[k]}`);
-        log(LABELS[key], "Updated", `${record.name}. ${changes.join(", ") || "No changes"}`);
+        const next = state.role === "admin" || !("price" in old) ? record : { ...record, price: old.price };
+        commit({ [key]: replace(key, record.id, next) });
+        const changes = Object.keys(next).filter((k) => String(old[k]) !== String(next[k])).map((k) => `${k}: ${old[k]} → ${next[k]}`);
+        log(LABELS[key], "Updated", `${next.name}. ${changes.join(", ") || "No changes"}`);
     } else {
-        commit({ [key]: [...state[key], { ...record, id: nextId(state[key]) }] });
+        const created = state.role === "admin" ? record : { ...record, price: 0 };
+        commit({ [key]: [...state[key], { ...created, id: nextId(state[key]) }] });
         log(LABELS[key], "Created", record.name);
     }
 }
@@ -153,11 +155,12 @@ export function receivePurchaseOrder(key, id, { qty, date }) {
 }
 
 /* ---------- Client orders ---------- */
-export function createClientOrder({ client, contact, enquiryRef, productId, qty, dueDate }) {
+export function createClientOrder({ client, company, gstNo, contact, enquiryRef, productId, qty, dueDate }) {
     const product = find("inventory", productId);
     if (!client?.trim() || !product) throw new Error("Enter client name and select an item");
     const order = {
-        id: nextId(state.clientOrders), client, contact, enquiryRef, productId: product.id, productName: product.name, unit: product.unit,
+        id: nextId(state.clientOrders), client, company: company || "", gstNo: gstNo || "", contact, enquiryRef,
+        productId: product.id, productName: product.name, unit: product.unit,
         qty: positive(qty, "Quantity"), delivered: 0, dueDate, status: "Open", deliveries: [], createdBy: userName(),
     };
     commit({ clientOrders: [order, ...state.clientOrders] });
@@ -174,7 +177,8 @@ export function updateClientOrder(id, values) {
     if (qty < order.delivered) throw new Error(`Already delivered ${order.delivered}. Quantity cannot be less.`);
     if (order.delivered > 0 && product.id !== order.productId) throw new Error("Goods are already delivered, so item cannot change");
     const patch = {
-        client: values.client, contact: values.contact, enquiryRef: values.enquiryRef, dueDate: values.dueDate,
+        client: values.client, company: values.company || "", gstNo: values.gstNo || "", contact: values.contact,
+        enquiryRef: values.enquiryRef, dueDate: values.dueDate,
         productId: product.id, productName: product.name, unit: product.unit, qty,
         status: order.delivered === 0 ? "Open" : order.delivered === qty ? "Delivered" : "Partially Delivered",
     };

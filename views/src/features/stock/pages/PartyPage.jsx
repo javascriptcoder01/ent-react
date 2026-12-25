@@ -16,6 +16,7 @@ export default function PartyPage({ type }) {
     const orderKey = isMfr ? "manufacturerOrders" : "supplierOrders";
     const noun = isMfr ? "Manufacturer" : "Supplier";
     const store = useStore();
+    const admin = store.role === "admin";
     const [view, setView] = useViewMode(`${key}.view`);
     const [search, setSearch] = useState("");
     const [category, setCategory] = useState("");
@@ -51,7 +52,7 @@ export default function PartyPage({ type }) {
         <div className="flex gap-1">
             <IconBtn icon="bx-show" label="View" onClick={() => setModal({ type: "view", row })} />
             <IconBtn icon="bx-edit" label="Update" onClick={() => setModal({ type: "form", row })} />
-            <IconBtn icon="bx-trash" label="Delete" onClick={() => remove(row)} />
+            {admin && <IconBtn icon="bx-trash" label="Delete" onClick={() => remove(row)} />}
         </div>
     );
 
@@ -72,7 +73,7 @@ export default function PartyPage({ type }) {
     return (
         <Page
             title={`${noun}s`}
-            adminOnly
+            permission={isMfr ? "manufacturers" : "suppliers"}
             actions={
                 <>
                     <Button icon="bx-plus" onClick={() => setModal({ type: "form", row: { status: "Active" } })}>{noun}</Button>

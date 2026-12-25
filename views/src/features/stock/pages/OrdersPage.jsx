@@ -8,6 +8,7 @@ import { OPEN_CLIENT, STATUS_TONES, cancelClientOrder, createClientOrder, delive
 import { DetailModal, FormModal, IconBtn, Page } from "../components/Modal";
 
 const STATUSES = ["Open", "Partially Delivered", "Delivered", "Cancelled"];
+const LEAD_SOURCES = ["IndiaMART", "Just Dial", "Website", "Reference"];
 
 export default function OrdersPage() {
     const { clientOrders, inventory, role } = useStore();
@@ -22,7 +23,9 @@ export default function OrdersPage() {
     const columns = [
         { key: "id", header: "Order #" },
         { key: "client", header: "Client" },
-        { key: "enquiryRef", header: "Enquiry / Lead ID" },
+        { key: "company", header: "Company", render: (o) => o.company || "-" },
+        { key: "gstNo", header: "GST No", render: (o) => o.gstNo || "-" },
+        { key: "enquiryRef", header: "Lead Source", render: (o) => o.enquiryRef || "-" },
         { key: "productName", header: "Item" },
         { key: "qty", header: "Qty", render: (o) => `${o.qty} ${o.unit}` },
         { key: "delivered", header: "Delivered" },
@@ -49,13 +52,15 @@ export default function OrdersPage() {
     ];
 
     const rows = clientOrders.filter(
-        (o) => `${o.id} ${o.client} ${o.enquiryRef} ${o.productName}`.toLowerCase().includes(search.toLowerCase()) && (!status || o.status === status),
+        (o) =>
+            `${o.id} ${o.client} ${o.company || ""} ${o.gstNo || ""} ${o.enquiryRef || ""} ${o.productName}`.toLowerCase().includes(search.toLowerCase()) &&
+            (!status || o.status === status),
     );
 
     return (
         <Page title="Client Orders" permission="client-orders" actions={<Button icon="bx-plus" onClick={() => setModal({ type: "new" })}>Order</Button>}>
             <FilterBar>
-                <Input type="search" placeholder="Search order, client, item" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Input type="search" placeholder="Search order, client, company, GST, item" value={search} onChange={(e) => setSearch(e.target.value)} />
                 <Select placeholder="All Statuses" options={STATUSES.map((s) => ({ value: s, label: s }))} value={status} onChange={(e) => setStatus(e.target.value)} />
             </FilterBar>
             <DataTable columns={columns} rows={rows} emptyText="No orders yet" />
@@ -67,13 +72,18 @@ export default function OrdersPage() {
                     submitLabel={modal.type === "edit" ? "Update" : "Save"}
                     fields={[
                         { name: "client", label: "Client Name", required: true },
+                        { name: "company", label: "Company Name" },
+                        { name: "gstNo", label: "GST No", placeholder: "e.g. 22AAAAA0000A1Z5", maxLength: 15 },
                         { name: "contact", label: "Client Contact", type: "tel", required: true },
-                        { name: "enquiryRef", label: "Enquiry / Lead ID" },
+                        { name: "enquiryRef", label: "Lead Source", options: LEAD_SOURCES.map((s) => ({ value: s, label: s })) },
                         { name: "productId", label: "Product / Item", required: true, options: inventory.map((p) => ({ value: p.id, label: `${p.name} (stock ${p.qty})` })) },
                         { name: "qty", label: "Quantity", type: "number", min: 1, required: true },
                         { name: "dueDate", label: "Delivery Due Date", type: "date", min: modal.type === "edit" ? undefined : today(), required: true },
                     ]}
-                    onSubmit={(v) => (modal.type === "edit" ? updateClientOrder(modal.row.id, v) : createClientOrder(v))}
+                    onSubmit={(v) => {
+                        const data = { ...v, company: (v.company || "").trim(), gstNo: (v.gstNo || "").trim().toUpperCase() };
+                        return modal.type === "edit" ? updateClientOrder(modal.row.id, data) : createClientOrder(data);
+                    }}
                     onClose={close}
                 />
             )}
@@ -94,7 +104,8 @@ export default function OrdersPage() {
                 <DetailModal
                     title={`Order #${row.id}`}
                     rows={[
-                        ["Client", row.client], ["Contact", row.contact], ["Enquiry / Lead ID", row.enquiryRef], ["Item", row.productName],
+                        ["Client", row.client], ["Company", row.company || "-"], ["GST No", row.gstNo || "-"], ["Contact", row.contact],
+                        ["Lead Source", row.enquiryRef || "-"], ["Item", row.productName],
                         ["Ordered", `${row.qty} ${row.unit}`], ["Delivered", row.delivered], ["Status", row.status], ["Due Date", row.dueDate],
                         ["Created By", row.createdBy], ["Deliveries", row.deliveries.map((d) => `${d.date}: ${d.qty}`).join(", ")],
                     ]}

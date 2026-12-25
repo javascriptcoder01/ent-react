@@ -115,12 +115,15 @@ export function GridCards({ rows, columns, emptyText }) {
 }
 
 // Role login se aata hai. Admin = jiske paas Admin > Dashboard permission hai.
-// Backend ko bhi yahi rules server par check karne honge.
+
+const STOCK_MODULES = ["stock", "orders"];
+
 export function Page({ title, adminOnly = false, permission, actions, children }) {
     const permissions = useAppSelector(selectPermissions);
     const { role } = useStore();
     const isAdmin = (permissions?.admin ?? []).includes("dashboard");
-    const permitted = !adminOnly && (permissions?.orders ?? []).includes(permission);
+    const hasPermission = permission ? STOCK_MODULES.some((m) => (permissions?.[m] ?? []).includes(permission)) : false;
+    const permitted = permission ? hasPermission : !adminOnly;
     const current = isAdmin ? "admin" : permitted ? "employee" : "noaccess";
     useEffect(() => setRole(current), [current]);
     if (role !== current) return null; // purane role ke saath price na dikhe
