@@ -1,21 +1,18 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useDispatch } from "react-redux";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import DataTable from "@/components/common/DataTable";
 import FilterBar from "@/components/common/FilterBar";
 import Input, { Select } from "@/components/common/Input";
+import Loader from "@/components/common/Loader";
 import ViewToggle, { useViewMode } from "@/components/common/ViewToggle";
-import { CATEGORIES, UNITS, deleteRecord, saveRecord, useStore } from "../components/stockDummyData";
+import ErrorMessage from "@/components/feedback/ErrorMessage";
+import { useAppSelector } from "@/hooks/useAppSelector";
 import { DetailModal, FormModal, GridCards, IconBtn, Page } from "../components/Modal";
-
-// Options removed from this page's dropdowns (spelling variants included)
-const REMOVED_UNITS = ["metre", "meter", "mtr", "litre", "liter", "letre", "kg", "dozen", "dozon", "sheet"];
-const REMOVED_CATEGORIES = ["consumables", "consumable"];
-const MATERIALS = ["NBR", "Viton", "Silicon"];
-
-const keep = (list, removed) => list.filter((item) => !removed.includes(String(item?.value ?? item).trim().toLowerCase()));
-const ITEM_UNITS = keep(UNITS, REMOVED_UNITS);
-const ITEM_CATEGORIES = keep(CATEGORIES, REMOVED_CATEGORIES);
+import { ITEM_CATEGORIES, ITEM_UNITS, MATERIALS, STOCK_SAVE_STATUS } from "../stock.constants";
+import { selectStockInventory, selectStockSaveError, selectStockSaveStatus } from "../stockSelector";
+import { stockActions } from "../stockSlice";
 
 const FIELDS = [
     { name: "name", label: "Name", required: true },
@@ -29,32 +26,60 @@ const FIELDS = [
     { name: "price", label: "Price per Unit (₹, Admin only)", type: "number", min: 0, required: true },
     { name: "rack", label: "Rack / Location" },
 ];
-const NUMBERS = ["qty", "reorder", "price"];
 
 export default function InventoryPage() {
-    const { inventory, role } = useStore();
-    const admin = role === "admin";
     const [view, setView] = useViewMode("inventory.view");
+    const [modal, setModal] = useState(null);
+
+    // The list loads inside <InventoryContent>, which Page shows only to users who have access
+    return (
+        <Page
+            title="Inventory"
+            permission="inventory"
+            actions={
+                <>
+                    <Button icon="bx-plus" onClick={() => setModal({ type: "form", row: {} })}>Item</Button>
+                    <ViewToggle view={view} onChange={setView} label="Inventory view" />
+                </>
+            }
+        >
+            <InventoryContent view={view} modal={modal} setModal={setModal} />
+        </Page>
+    );
+}
+
+function InventoryContent({ view, modal, setModal }) {
+    const dispatch = useDispatch();
+    const { items, isAdmin: admin, loading, loaded, error } = useAppSelector(selectStockInventory);
+    const saveStatus = useAppSelector(selectStockSaveStatus);
+    const saveError = useAppSelector(selectStockSaveError);
     const [search, setSearch] = useState("");
     const [category, setCategory] = useState("");
-    const [modal, setModal] = useState(null);
     const close = () => setModal(null);
 
-    // Price is visible and editable by admin only
+    useEffect(() => {
+        dispatch(stockActions.fetchRequest({ resource: "inventory" }));
+    }, [dispatch]);
+
+    // Close the form when the server confirms the save
+    useEffect(() => {
+        if (saveStatus === STOCK_SAVE_STATUS.SAVED) setModal(null);
+    }, [saveStatus, setModal]);
+
+    // A fresh dialog starts without the previous error
+    useEffect(() => {
+        dispatch(stockActions.resetSaveStatus());
+    }, [dispatch, modal]);
+
+    // The server decides who is Admin. The price is sent to Admin only.
     const fields = admin ? FIELDS : FIELDS.filter((f) => f.name !== "price");
 
-    const save = (v) => {
-        const numbers = Object.fromEntries(NUMBERS.filter((n) => n in v).map((n) => [n, Number(v[n])]));
-        return saveRecord("inventory", { price: 0, ...modal.row, ...v, ...numbers });
-    };
+    const save = (values) =>
+        dispatch(stockActions.saveRequest({ resource: "inventory", body: { ...values, ...(modal.row?.id ? { id: modal.row.id } : {}) } }));
 
     const remove = (row) => {
         if (!window.confirm(`Delete ${row.name}?`)) return;
-        try {
-            deleteRecord("inventory", row.id);
-        } catch (e) {
-            window.alert(e.message);
-        }
+        dispatch(stockActions.removeRequest({ resource: "inventory", id: row.id }));
     };
 
     const columns = [
@@ -77,36 +102,44 @@ export default function InventoryPage() {
         },
     ];
 
-    const rows = inventory.filter(
+    const rows = items.filter(
         (r) => `${r.name} ${r.sku} ${r.size}`.toLowerCase().includes(search.toLowerCase()) && (!category || r.category === category),
     );
+    const waiting = loading || (!loaded && !error);
 
     return (
-        <Page
-            title="Inventory"
-            permission="inventory"
-            actions={
-                <>
-                    <Button icon="bx-plus" onClick={() => setModal({ type: "form", row: {} })}>Item</Button>
-                    <ViewToggle view={view} onChange={setView} label="Inventory view" />
-                </>
-            }
-        >
+        <>
             <FilterBar>
                 <Input type="search" placeholder="Search name, code, size" value={search} onChange={(e) => setSearch(e.target.value)} />
                 <Select placeholder="All Categories" options={ITEM_CATEGORIES.map((c) => ({ value: c, label: c }))} value={category} onChange={(e) => setCategory(e.target.value)} />
             </FilterBar>
             {view === "grid" ? (
-                <GridCards rows={rows} columns={columns} emptyText="No items found" />
+                error ? (
+                    <ErrorMessage message={error} className="m-5" />
+                ) : waiting && !items.length ? (
+                    <Loader />
+                ) : (
+                    <GridCards rows={rows} columns={columns} emptyText="No items found" />
+                )
             ) : (
-                <DataTable columns={columns} rows={rows} emptyText="No items found" />
+                <DataTable columns={columns} rows={rows} loading={waiting} error={error} emptyText="No items found" />
             )}
-            {modal?.type === "form" && (
-                <FormModal title={`${modal.row.id ? "Update" : "Create"} Item`} fields={fields} initial={modal.row} onSubmit={save} onClose={close} />
+            {/* Open only after the list is loaded, so the form knows whether the user is Admin (price field) */}
+            {loaded && modal?.type === "form" && (
+                <FormModal
+                    title={`${modal.row.id ? "Update" : "Create"} Item`}
+                    fields={fields}
+                    initial={modal.row}
+                    onSubmit={save}
+                    onClose={close}
+                    keepOpen
+                    busy={saveStatus === STOCK_SAVE_STATUS.SAVING}
+                    error={saveError}
+                />
             )}
-            {modal?.type === "view" && (
+            {loaded && modal?.type === "view" && (
                 <DetailModal title={modal.row.name} rows={fields.map((f) => [f.label, modal.row[f.name]])} onClose={close} />
             )}
-        </Page>
+        </>
     );
 }

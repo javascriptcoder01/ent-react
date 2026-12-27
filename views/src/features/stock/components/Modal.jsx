@@ -21,25 +21,31 @@ export function Modal({ title, onClose, children }) {
 }
 
 // fields: [{ name, label, type, options, required, full, min, max }]
-export function FormModal({ title, fields, initial = {}, submitLabel = "Save", onSubmit, onClose }) {
+// Optional props (the older forms work without them):
+//   keepOpen - do not close after submit (the page closes it when the server confirms the save)
+//   busy     - a save is running: buttons are disabled
+//   error    - message from the server, shown in the form
+export function FormModal({ title, fields, initial = {}, submitLabel = "Save", onSubmit, onClose, keepOpen = false, busy = false, error: serverError = "" }) {
     const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? ""])));
     const [error, setError] = useState("");
     const submit = (e) => {
         e.preventDefault();
+        if (busy) return;
         try {
             onSubmit(values);
-            onClose();
+            if (!keepOpen) onClose();
         } catch (err) {
             setError(err.message);
         }
     };
+    const message = error || serverError;
     return (
         <Modal title={title} onClose={onClose}>
             <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {fields.map((f, i) => {
                     const props = {
                         id: f.name, className: CONTROL, required: f.required, autoFocus: i === 0, value: values[f.name],
-                        onChange: (e) => setValues((v) => ({ ...v, [f.name]: e.target.value })),
+                        onChange: (e) => { setError(""); setValues((v) => ({ ...v, [f.name]: e.target.value })); },
                     };
                     return (
                         <div key={f.name} className={f.full ? "sm:col-span-2" : ""}>
@@ -60,10 +66,10 @@ export function FormModal({ title, fields, initial = {}, submitLabel = "Save", o
                         </div>
                     );
                 })}
-                {error && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
+                {message && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{message}</p>}
                 <div className="flex justify-end gap-2 sm:col-span-2">
-                    <button type="button" className="btn btn-label" onClick={onClose}>Cancel</button>
-                    <button type="submit" className="btn btn-primary">{submitLabel}</button>
+                    <button type="button" className="btn btn-label" onClick={onClose} disabled={busy}>Cancel</button>
+                    <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Saving..." : submitLabel}</button>
                 </div>
             </form>
         </Modal>
@@ -135,3 +141,53 @@ export function Page({ title, adminOnly = false, permission, actions, children }
         </Card>
     );
 }
+// export function FormModal({ title, fields, initial = {}, submitLabel = "Save", onSubmit, onClose, keepOpen = false, busy = false, error: serverError = "" }) {
+//     const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? ""])));
+//     const [error, setError] = useState("");
+//     const submit = (e) => {
+//         e.preventDefault();
+//         if (busy) return;
+//         try {
+//             onSubmit(values);
+//             if (!keepOpen) onClose();
+//         } catch (err) {
+//             setError(err.message);
+//         }
+//     };
+//     const message = error || serverError;
+//     return (
+//         <Modal title={title} onClose={onClose}>
+//             <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+//                 {fields.map((f, i) => {
+//                     const props = {
+//                         id: f.name, className: CONTROL, required: f.required, autoFocus: i === 0, value: values[f.name],
+//                         onChange: (e) => { setError(""); setValues((v) => ({ ...v, [f.name]: e.target.value })); },
+//                     };
+//                     return (
+//                         <div key={f.name} className={f.full ? "sm:col-span-2" : ""}>
+//                             <label htmlFor={f.name} className="mb-1 block text-[11px] font-medium tracking-wide uppercase">
+//                                 {f.label}{f.required ? " *" : ""}
+//                             </label>
+//                             {f.options ? (
+//                                 <select {...props}>
+//                                     <option value="">Select</option>
+//                                     {f.options.map((o) => {
+//                                         const { value, label } = typeof o === "string" ? { value: o, label: o } : o;
+//                                         return <option key={value} value={value}>{label}</option>;
+//                                     })}
+//                                 </select>
+//                             ) : (
+//                                 <input {...props} type={f.type ?? "text"} min={f.min} max={f.max} pattern={f.pattern} title={f.title} />
+//                             )}
+//                         </div>
+//                     );
+//                 })}
+//                 {message && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{message}</p>}
+//                 <div className="flex justify-end gap-2 sm:col-span-2">
+//                     <button type="button" className="btn btn-label" onClick={onClose} disabled={busy}>Cancel</button>
+//                     <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Saving..." : submitLabel}</button>
+//                 </div>
+//             </form>
+//         </Modal>
+//     );
+// }

@@ -45,6 +45,15 @@ export const useStore = () => useSyncExternalStore(subscribe, () => state, () =>
 export const getState = () => state;
 export const setRole = (role) => commit({ role });
 
+// Replace the item / party lists with the database copy (the Orders screens still use this in-memory store)
+export function hydrateStore({ inventory, suppliers, manufacturers }) {
+    const patch = {};
+    if (inventory) patch.inventory = inventory;
+    if (suppliers) patch.suppliers = suppliers;
+    if (manufacturers) patch.manufacturers = manufacturers;
+    if (Object.keys(patch).length) commit(patch);
+}
+
 const userName = () => (state.role === "admin" ? "Admin" : "Employee");
 const nextId = (list) => Math.max(0, ...list.map((x) => x.id)) + 1;
 const find = (key, id) => state[key].find((x) => x.id === Number(id));

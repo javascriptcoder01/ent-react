@@ -201,4 +201,15 @@ export const ENDPOINTS = {
     file: (id) => `/tutorials/${id}/file`,
     download: (id) => `/tutorials/${id}/download`,
   },
+
+  // routes/ Stock.js - Stocks
+  stock: {
+    inventory: "/stock/inventory",
+    inventoryById: (id) => `/stock/inventory/${id}`,
+    suppliers: "/stock/suppliers",
+    supplierById: (id) => `/stock/suppliers/${id}`,
+    manufacturers: "/stock/manufacturers",
+    manufacturerById: (id) => `/stock/manufacturers/${id}`,
+    logs: "/stock/logs",
+  },
 };
