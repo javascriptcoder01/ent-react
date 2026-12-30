@@ -10,13 +10,10 @@ import ViewToggle, { useViewMode } from "@/components/common/ViewToggle";
 import ErrorMessage from "@/components/feedback/ErrorMessage";
 import { useAppSelector } from "@/hooks/useAppSelector";
 import PurchaseOrderForm from "../components/PurchaseOrderForm";
-import { OPEN_PURCHASE, STATUS_TONES, useStore } from "../components/stockDummyData";
-// import { useStockSync } from "../components/useStockSync";
 import { DetailModal, FormModal, GridCards, IconBtn, Page } from "../components/Modal";
-import { PARTY_CATEGORIES, PARTY_STATUSES, PAYMENT_TERMS, STOCK_SAVE_STATUS } from "../stock.constants";
+import { PARTY_CATEGORIES, PARTY_STATUSES, PAYMENT_TERMS, STATUS_TONES, STOCK_SAVE_STATUS } from "../stock.constants";
 import { selectStockManufacturers, selectStockSaveError, selectStockSaveStatus, selectStockSuppliers } from "../stockSelector";
 import { stockActions } from "../stockSlice";
-import { useStockSync } from "../hooks/useStockSync";
 
 // Shared by Suppliers and Manufacturers
 export default function PartyPage({ type }) {
@@ -47,14 +44,11 @@ export default function PartyPage({ type }) {
 function PartyContent({ type, view, modal, setModal }) {
     const isMfr = type === "manufacturer";
     const key = isMfr ? "manufacturers" : "suppliers";
-    const orderKey = isMfr ? "manufacturerOrders" : "supplierOrders";
     const noun = isMfr ? "Manufacturer" : "Supplier";
     const dispatch = useDispatch();
     const { items, isAdmin: admin, loading, loaded, error } = useAppSelector(isMfr ? selectStockManufacturers : selectStockSuppliers);
     const saveStatus = useAppSelector(selectStockSaveStatus);
     const saveError = useAppSelector(selectStockSaveError);
-    const store = useStore(); // open orders still come from the in-memory store (Orders backend is the next phase)
-    useStockSync(["inventory"]); // items for the "Make Order" form; the parties are copied into the store too
     const [search, setSearch] = useState("");
     const [category, setCategory] = useState("");
     const close = () => setModal(null);
@@ -87,8 +81,6 @@ function PartyContent({ type, view, modal, setModal }) {
         { name: "status", label: "Status", options: PARTY_STATUSES, required: true },
     ];
 
-    const openCount = (id) => store[orderKey].filter((o) => o.partyId === id && OPEN_PURCHASE.includes(o.status)).length;
-
     const save = (values) =>
         dispatch(stockActions.saveRequest({ resource: key, body: { ...values, ...(modal.row?.id ? { id: modal.row.id } : {}) } }));
 
@@ -110,7 +102,6 @@ function PartyContent({ type, view, modal, setModal }) {
         { key: "contact", header: "Contact" },
         { key: "email", header: "Email" },
         { key: "category", header: "Product" },
-        { key: "open", header: "Open Orders", render: (r) => openCount(r.id) },
         { key: "status", header: "Status", render: (r) => <Badge tone={STATUS_TONES[r.status]}>{r.status}</Badge> },
         { key: "actions", header: "Actions", render: actions },
     ];
@@ -153,10 +144,11 @@ function PartyContent({ type, view, modal, setModal }) {
             {modal?.type === "view" && (
                 <DetailModal
                     title={modal.row.name}
-                    rows={[...fields.map((f) => [f.label, modal.row[f.name]]), ["Open Orders", openCount(modal.row.id)]]}
+                    rows={fields.map((f) => [f.label, modal.row[f.name]])}
                     onClose={close}
                 />
             )}
+            {/* the order form loads its own items and parties from the API */}
             {modal?.type === "order" && <PurchaseOrderForm type={type} onClose={close} />}
         </>
     );
