@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS stock_client_orders (
   company VARCHAR(150) NULL,
   gstNo VARCHAR(15) NULL,
   contact VARCHAR(20) NOT NULL,
-  enquiryRef VARCHAR(30) NULL,                   -- Lead Source: IndiaMART, Just Dial, Website, Reference
+  enquiryRef VARCHAR(30) NULL,                   -- Lead Source: IndiaMART, Flipcart, Amazon, Meesho, Just Dial, Website, Reference
+  orderNumber VARCHAR(100) NULL,               -- marketplace Order Number (Amazon / Flipcart / Meesho)
   productId INT NOT NULL,
   productName VARCHAR(150) NOT NULL,
   unit VARCHAR(20) NOT NULL,
@@ -87,3 +88,7 @@ CREATE TABLE IF NOT EXISTS stock_client_deliveries (
   PRIMARY KEY (id),
   KEY idx_stock_client_delivery_order (orderId)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- EXISTING DATABASE ONLY: stock_client_orders was created before the marketplace Order Number column existed.
+-- Run this once (safe to skip on a fresh setup):
+-- ALTER TABLE stock_client_orders ADD COLUMN orderNumber VARCHAR(100) NULL AFTER enquiryRef;

@@ -143,6 +143,7 @@ const LeadAddress = sequelize.define(
   }
 );
 Lead.belongsTo(LeadAddress, { foreignKey: "address_id", as: "address" });
+
 const LeadFollowUp = sequelize.define(
   "LeadFollowUp",
   {

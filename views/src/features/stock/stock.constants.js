@@ -1,26 +1,8 @@
-// // Place in: features/stock/stock.constants.js
-// // Same lists as the server (backend utils/stock.js). The server rejects any other value.
-// export const ITEM_CATEGORIES = ["Oil Seal", "V-Belt"];
-// export const PARTY_CATEGORIES = ["Oil Seal", "V-Belt", "Consumables"];
-// export const ITEM_UNITS = ["Piece", "Set", "Packet", "Box"];
-// export const MATERIALS = ["NBR", "Viton", "Silicon"];
-// export const PAYMENT_TERMS = ["Advance", "On Delivery", "15 Days Credit", "30 Days Credit", "45 Days Credit"];
-// export const PARTY_STATUSES = ["Active", "Inactive"];
-
-// export const STOCK_RESOURCES = ["inventory", "suppliers", "manufacturers"];
-// export const STOCK_SAVE_STATUS = { IDLE: "idle", SAVING: "saving", SAVED: "saved", ERROR: "error" };
-
-
-
-
-
-
 // Place in: features/stock/stock.constants.js
-// Same lists as the server (backend utils/stock.js). The server rejects any other value.
 export const ITEM_CATEGORIES = ["Oil Seal", "V-Belt"];
 export const PARTY_CATEGORIES = ["Oil Seal", "V-Belt", "Consumables"];
 export const ITEM_UNITS = ["Piece", "Set", "Packet", "Box"];
-export const MATERIALS = ["NBR", "Viton", "Silicon"];
+export const MATERIALS = ["NBR", "Viton", "Silicon", "Metal"];
 export const PAYMENT_TERMS = ["Advance", "On Delivery", "15 Days Credit", "30 Days Credit", "45 Days Credit"];
 export const PARTY_STATUSES = ["Active", "Inactive"];
 
@@ -32,7 +14,9 @@ export const PURCHASE_STATUSES = ["Ordered", "Partially Received", "Received", "
 export const OPEN_PURCHASE = ["Ordered", "Partially Received"];
 export const CLIENT_STATUSES = ["Open", "Partially Delivered", "Delivered", "Cancelled"];
 export const OPEN_CLIENT = ["Open", "Partially Delivered"];
-export const LEAD_SOURCES = ["IndiaMART", "Just Dial", "Website", "Reference"];
+export const LEAD_SOURCES = ["IndiaMART", "Flipcart", "Amazon", "Meesho", "Just Dial", "Website", "Reference"];
+// Marketplace lead sources where an Order Number is required
+export const MARKET_SOURCES = ["Flipcart", "Amazon", "Meesho"];
 
 export const STATUS_TONES = {
     Ordered: "warning", "Partially Received": "primary", Received: "success",

@@ -192,6 +192,76 @@ export const updateSalesTeamMember = async (req, res) => {
 };
 
 
+// export const getAllLeads = async (req, res) => {
+//   try {
+//     const appId = req.user?.app_id;
+//     if (!appId) {
+//       return res
+//         .status(401)
+//         .json({ success: false, message: "Unauthorized: Please log in" });
+//     }
+
+//     // Get filters and pagination params from query
+//     let {
+//       page = 1,
+//       limit = 50,
+//       state,
+//       city,
+//       event_type,
+//       lead_status,
+//       priority,
+//       client_id,
+//     } = req.query;
+//     page = Math.max(1, Number(page) || 1);
+//     limit = Math.max(10, Number(limit) || 50); // Minimum 10 records per page
+//     const offset = (page - 1) * limit;
+
+//     const employeeState = await SalesTeam.findOne({
+//       where: { employee_id: req.user?.id },
+//       attributes: ["states"],
+//     });
+
+//     const employeeStates = toStateList(employeeState?.states);
+
+//     // Build filter conditions
+//     let whereCondition = { app_id: appId };
+//     if (state) whereCondition.state = state;
+//     else
+//       whereCondition.state = {
+//         [Op.or]: [{ [Op.in]: employeeStates }, { [Op.is]: null }],
+//       };
+//     if (city) whereCondition.city = city;
+//     if (event_type) whereCondition.event_type = event_type;
+//     if (lead_status) whereCondition.lead_status = lead_status;
+//     if (priority) whereCondition.priority = priority;
+//     if (client_id) whereCondition.client_id = client_id;
+
+//     // Fetch paginated leads
+//     const { rows: leads, count: totalLeads } = await Lead.findAndCountAll({
+//       where: whereCondition,
+//       order: [["createdAt", "DESC"]],
+//       limit,
+//       offset,
+//     });
+
+//     return res.status(200).json({
+//       success: true,
+//       leads,
+//       totalLeads,
+//       totalPages: Math.ceil(totalLeads / limit),
+//       currentPage: page,
+//     });
+//   } catch (error) {
+//     console.error("Error fetching leads:", error);
+//     return res.status(500).json({
+//       success: false,
+//       message: "Internal server error",
+//       error: error.message,
+//     });
+//   }
+// };
+
+
 export const getAllLeads = async (req, res) => {
   try {
     const appId = req.user?.app_id;
@@ -244,9 +314,29 @@ export const getAllLeads = async (req, res) => {
       offset,
     });
 
+    // Client name and contact for the leads on this page (one query)
+    const clientIds = [...new Set(leads.map((l) => l.client_id).filter(Boolean))];
+    const clients = clientIds.length
+      ? await Client.findAll({
+        where: { app_id: appId, id: { [Op.in]: clientIds } },
+        attributes: ["id", "clientName", "phoneNumber"],
+        raw: true,
+      })
+      : [];
+    const clientMap = new Map(clients.map((c) => [Number(c.id), c]));
+
+    const leadsWithClient = leads.map((lead) => {
+      const client = clientMap.get(Number(lead.client_id));
+      return {
+        ...lead.toJSON(),
+        client_name: client?.clientName ?? null,
+        client_contact: client?.phoneNumber ?? null,
+      };
+    });
+
     return res.status(200).json({
       success: true,
-      leads,
+      leads: leadsWithClient,
       totalLeads,
       totalPages: Math.ceil(totalLeads / limit),
       currentPage: page,

@@ -14,10 +14,14 @@ import { ITEM_CATEGORIES, ITEM_UNITS, MATERIALS, STOCK_SAVE_STATUS } from "../st
 import { selectStockInventory, selectStockSaveError, selectStockSaveStatus } from "../stockSelector";
 import { stockActions } from "../stockSlice";
 
+// Category (A-D) applies to V-Belt only
+const BELT_CATEGORIES = ["A", "B", "C", "D"];
+const isBelt = (name) => name === "V-Belt";
+
 const FIELDS = [
-    { name: "name", label: "Name", required: true },
+    { name: "name", label: "Name", options: ITEM_CATEGORIES, required: true },
     { name: "sku", label: "Item Code / Part No.", required: true },
-    { name: "category", label: "Category", options: ITEM_CATEGORIES, required: true },
+    { name: "category", label: "Category", options: BELT_CATEGORIES, required: true, showIf: (v) => isBelt(v.name) },
     { name: "size", label: "Size (Seal: ID x OD x Width, Belt: B52)", required: true },
     { name: "spec", label: "Material", options: MATERIALS, full: true },
     { name: "qty", label: "QTY", type: "number", min: 0, required: true },
@@ -74,8 +78,14 @@ function InventoryContent({ view, modal, setModal }) {
     // The server decides who is Admin. The price is sent to Admin only.
     const fields = admin ? FIELDS : FIELDS.filter((f) => f.name !== "price");
 
-    const save = (values) =>
-        dispatch(stockActions.saveRequest({ resource: "inventory", body: { ...values, ...(modal.row?.id ? { id: modal.row.id } : {}) } }));
+    // category is sent only for V-Belt
+    const save = ({ category: beltCategory, ...values }) =>
+        dispatch(
+            stockActions.saveRequest({
+                resource: "inventory",
+                body: { ...values, ...(isBelt(values.name) ? { category: beltCategory } : {}), ...(modal.row?.id ? { id: modal.row.id } : {}) },
+            }),
+        );
 
     const remove = (row) => {
         if (!window.confirm(`Delete ${row.name}?`)) return;
@@ -103,7 +113,7 @@ function InventoryContent({ view, modal, setModal }) {
     ];
 
     const rows = items.filter(
-        (r) => `${r.name} ${r.sku} ${r.size}`.toLowerCase().includes(search.toLowerCase()) && (!category || r.category === category),
+        (r) => `${r.name} ${r.sku} ${r.size}`.toLowerCase().includes(search.toLowerCase()) && (!category || r.name === category || r.category === category),
     );
     const waiting = loading || (!loaded && !error);
 
@@ -138,7 +148,7 @@ function InventoryContent({ view, modal, setModal }) {
                 />
             )}
             {loaded && modal?.type === "view" && (
-                <DetailModal title={modal.row.name} rows={fields.map((f) => [f.label, modal.row[f.name]])} onClose={close} />
+                <DetailModal title={modal.row.name} rows={fields.filter((f) => !f.showIf || f.showIf(modal.row)).map((f) => [f.label, modal.row[f.name]])} onClose={close} />
             )}
         </>
     );
